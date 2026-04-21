@@ -789,5 +789,5 @@ if __name__ == "__main__":
     if local:
         url = f"http://localhost:{port}"
         threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-        print(f"\n  Career-Ops Web → {url}\n  Press Ctrl+C to stop.\n")
+        print(f"\n  Career-Ops Web -> {url}\n  Press Ctrl+C to stop.\n")
     app.run(host="0.0.0.0", port=port, debug=False)
