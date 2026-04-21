@@ -1,0 +1,11 @@
+node_modules/
+output/
+__pycache__/
+*.pyc
+.env
+tracker/
+batch/tracker-additions/
+reports/
+data/
+interview-prep/
+jds/

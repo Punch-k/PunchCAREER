@@ -1,0 +1,61 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "Resume Builder Web App",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["web_app.py"],
+      "port": 5050,
+      "description": "Flask web UI — parents paste a JD URL and download the tailored PDF"
+    },
+    {
+      "name": "Portal Scanner",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scan.mjs"],
+      "port": null,
+      "description": "Scans configured job portals for new openings and adds them to pipeline.md"
+    },
+    {
+      "name": "Dashboard (TUI)",
+      "runtimeExecutable": "go",
+      "runtimeArgs": ["run", "./dashboard/main.go"],
+      "port": null,
+      "description": "Terminal dashboard — browse applications, scores, and reports"
+    },
+    {
+      "name": "Pipeline Processor",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["pipeline.py"],
+      "port": null,
+      "description": "Processes pending JD URLs from the Excel tracker — scrapes, tailors, and generates PDFs"
+    },
+    {
+      "name": "PDF Generator",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["generate-pdf.mjs"],
+      "port": null,
+      "description": "Converts the latest HTML CV to PDF via Playwright"
+    },
+    {
+      "name": "Tracker Merge",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["merge-tracker.mjs"],
+      "port": null,
+      "description": "Merges batch/tracker-additions TSV files into applications.md"
+    },
+    {
+      "name": "Pipeline Verify",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["verify-pipeline.mjs"],
+      "port": null,
+      "description": "Health check — validates report numbering, URLs, and tracker integrity"
+    },
+    {
+      "name": "Doctor",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["doctor.mjs"],
+      "port": null,
+      "description": "Diagnoses missing files, broken configs, and environment issues"
+    }
+  ]
+}

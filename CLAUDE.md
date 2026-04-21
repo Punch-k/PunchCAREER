@@ -338,3 +338,60 @@ Write one TSV file per evaluation to `batch/tracker-additions/{num}-{company-slu
 - No markdown bold (`**`) in status field
 - No dates in status field (use the date column)
 - No extra text (use the notes column)
+
+## Resume Format Rules (always apply)
+
+When generating any CV or PDF resume:
+- **Source of truth layout: `resume-template.docx`** — mirror this file's structure exactly
+- **Method: Update `.docx` directly via python-docx, then convert to PDF via Word COM automation** — do NOT use HTML template
+- Always read `resume-format.md` for the full formatting specification
+- Always read `cv.md` as the content source of truth
+- Output format: Calibri 9pt, 0.35 inch margins, ALL CAPS section headers with bottom border, bold company name + right-aligned bold date, italic job title, single-column skills list (8 items), single column ATS layout, one page only
+- **Bold formatting: Headers ONLY** — Section headers and company names/dates are bold. Body text, summaries, and bullets are NEVER bold.
+- **Underline formatting: Headers ONLY** — Only section headers have underline (bottom border). Nothing else is underlined.
+- **Contact line: SINGLE LINE ONLY** — Never split across multiple lines. Format: City • Phone • Email • LinkedIn • Portfolio URL
+- Minimum 70% page fill — adjust spacing if needed
+- Never use the default career-ops template fonts or layout
+- Always save output to output/ folder
+
+## Automation Rules
+
+When a job URL or description is provided:
+1. Score the fit against cv.md
+2. **If below 85%:** Do NOT stop. Run a bullet rework pass — retranslate all experience bullets using transferable language from the JD. Re-score after rework.
+   - If re-score reaches 85%+: proceed normally and note "fit improved via tailoring (original: X% → tailored: Y%)"
+   - If still below 85% after rework: generate the tailored resume anyway with a clear disclaimer: "Score after tailoring: X% (below 85% threshold). Proceeding at your request — review carefully before submitting."
+3. Identify the 3 most important JD keywords missing from cv.md
+4. Rewrite summary to mirror JD language
+5. Retranslate all experience bullets using JD terminology where transferable
+6. Generate PDF using `resume-template.docx` format (see `resume-format.md`) — update `.docx` via python-docx, convert via Word COM
+7. **AUDIT PDF for ATS compliance and formatting errors** (see "PDF Audit Checklist" below)
+8. Show original fit score, re-score if rework was applied, changes made, output file location, and audit results
+
+## PDF Audit Checklist (mandatory step after PDF generation)
+
+After generating the PDF, audit it before delivering. Use `Read` tool on the PDF to verify:
+
+**Format Checks:**
+- [ ] Contact line is ONE single line (not wrapped/split)
+- [ ] Only section headers are bold + underlined (no bold/underline in body text or bullets)
+- [ ] Company names bold, dates bold right-aligned, job titles italic
+- [ ] All text selectable (not images)
+- [ ] One page only
+- [ ] Minimum 70% page fill
+
+**ATS Compliance Checks:**
+- [ ] No text boxes, tables (except skills if in template), images, or icons
+- [ ] Standard section headers: EXECUTIVE SUMMARY, SKILLS, EXPERIENCE, EDUCATION, ADDITIONAL
+- [ ] No headers/footers beyond contact line
+- [ ] No columns (single-column layout only)
+- [ ] Fonts are standard (Calibri, Arial, Times New Roman)
+- [ ] No graphics, charts, or visual elements
+
+**Content Checks:**
+- [ ] Summary mirrors JD language and top 3 keywords
+- [ ] Experience bullets use JD terminology where transferable
+- [ ] Work authorization line present in Additional section
+- [ ] No typos or formatting artifacts (□, �, broken characters)
+
+**If any check fails:** Fix the source `.docx` and regenerate PDF. Document what was fixed.
