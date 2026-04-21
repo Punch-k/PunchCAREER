@@ -520,7 +520,15 @@ async function loadTab(tab) {{
     '<div style="color:var(--muted);padding:40px;text-align:center"><span class="spin"></span> Loading…</div>';
   try {{
     const r = await fetch('/tab/'+tab);
-    document.getElementById('content').innerHTML = await r.text();
+    const html = await r.text();
+    const el = document.getElementById('content');
+    el.innerHTML = html;
+    // Re-execute any <script> tags injected via innerHTML (browsers skip them)
+    el.querySelectorAll('script').forEach(old => {{
+      const s = document.createElement('script');
+      s.textContent = old.textContent;
+      document.head.appendChild(s).remove();
+    }});
   }} catch(e) {{
     document.getElementById('content').innerHTML =
       '<p style="color:var(--red);padding:20px">Error loading tab: '+e.message+'</p>';
@@ -1655,8 +1663,10 @@ async function testAIConnection() {{
   const r = await fetch('/api/ai-test');
   const data = await r.json();
   if (data.ok) {{
-    el.style.color = 'var(--green)';
-    el.textContent = '✅ Connected — ' + (data.model || data.provider);
+    el.style.color = data.note ? 'var(--yellow)' : 'var(--green)';
+    el.textContent = data.note
+      ? '⚠️ ' + data.note
+      : '✅ Connected — ' + (data.model || data.provider);
   }} else {{
     el.style.color = 'var(--red)';
     el.textContent = '❌ ' + (data.error || 'Connection failed');
@@ -1701,16 +1711,25 @@ def api_ai_test():
     if g := gate(): return g
     from ai_client import load_settings, has_valid_config, stream_chat, get_active_provider
     s = load_settings()
+    provider = get_active_provider(s)
+
     if not has_valid_config(s):
-        return jsonify(ok=False, error="No AI provider configured.")
+        return jsonify(ok=False, error="No AI provider configured. Enter your details and click Save first.")
+
+    # Ollama can only be tested when running locally — it binds to localhost
+    if provider == "ollama" and HOSTED:
+        return jsonify(ok=True, provider="ollama",
+                       model=s["ollama"].get("model", ""),
+                       note="Ollama runs locally — cannot test from Render. Settings saved; it will work when you run the app on your machine.")
+
     try:
         result = ""
         for chunk in stream_chat("You are a test assistant.", "Reply with exactly: OK", s):
             result += chunk
             if len(result) > 200:
                 break
-        return jsonify(ok=True, provider=get_active_provider(s),
-                       model=s[get_active_provider(s)].get("model", ""))
+        return jsonify(ok=True, provider=provider,
+                       model=s[provider].get("model", ""))
     except Exception as exc:
         return jsonify(ok=False, error=str(exc))
 
