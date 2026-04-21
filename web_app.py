@@ -42,7 +42,7 @@ HOSTED = RENDER   # alias for clarity
 # ── Startup: ensure required data files exist ─────────────────────────────────
 
 def ensure_data_files():
-    """Create required data files with empty headers if missing (e.g. fresh Render deploy)."""
+    """Create required data/config files if missing (fresh Render deploy or first run)."""
     files = {
         "data/applications.md": (
             "# Applications Tracker\n\n"
@@ -56,6 +56,20 @@ def ensure_data_files():
         p.parent.mkdir(exist_ok=True)
         if not p.exists():
             p.write_text(default, encoding="utf-8")
+
+    # Auto-copy portals.yml from template if missing
+    portals = BASE / "portals.yml"
+    portals_template = BASE / "templates" / "portals.example.yml"
+    if not portals.exists() and portals_template.exists():
+        import shutil
+        shutil.copy(portals_template, portals)
+
+    # Auto-copy _profile.md from template if missing
+    profile = BASE / "modes" / "_profile.md"
+    profile_template = BASE / "modes" / "_profile.template.md"
+    if not profile.exists() and profile_template.exists():
+        import shutil
+        shutil.copy(profile_template, profile)
 
 ensure_data_files()
 
@@ -714,6 +728,40 @@ showTab('dashboard');
 </script>
 </body></html>"""
 
+def _setup_status_card():
+    """Status card shown on dashboard: setup health + data storage info."""
+    has_key     = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    has_cv      = (BASE / "cv.md").exists()
+    has_portals = (BASE / "portals.yml").exists()
+    has_profile = (BASE / "modes" / "_profile.md").exists()
+    storage_msg = (
+        "Data is stored on this server but <strong>resets on redeploy</strong>. "
+        "Run locally for persistent tracker/reports."
+        if HOSTED else
+        f"Data stored locally in <code>{BASE}/data/</code>"
+    )
+
+    def _row(label, ok, fix=""):
+        icon  = "✅" if ok else "⚠️"
+        color = "var(--green)" if ok else "var(--yellow)"
+        note  = f' <span style="color:var(--muted);font-size:.75rem">— {fix}</span>' if (not ok and fix) else ""
+        return f'<div style="padding:4px 0;font-size:.82rem"><span style="color:{color}">{icon}</span> {label}{note}</div>'
+
+    rows = (
+        _row("Anthropic API key", has_key, "Set ANTHROPIC_API_KEY in Render → Environment" if HOSTED else "Set ANTHROPIC_API_KEY env var")
+        + _row("CV (cv.md)", has_cv, "Add cv.md to the project root")
+        + _row("portals.yml", has_portals, "Auto-copied from template on next startup")
+        + _row("modes/_profile.md", has_profile, "Auto-copied from template on next startup")
+    )
+    return f"""
+    <div class="input-card" style="margin-top:0">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <h3 style="margin:0;font-size:.9rem">Setup Status</h3>
+        <span style="font-size:.75rem;color:var(--muted)">{storage_msg}</span>
+      </div>
+      {rows}
+    </div>"""
+
 # ── Routes: shell + health ────────────────────────────────────────────────────
 
 @app.route("/")
@@ -801,11 +849,12 @@ def tab_dashboard():
       </table></div>
     </div>
 
-    <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">
       <button class="btn btn-primary" onclick="showTab('evaluate')">⚡ Evaluate a JD</button>
       <button class="btn btn-ghost" onclick="showTab('tracker')">📊 Full Tracker</button>
       <button class="btn btn-ghost" onclick="showTab('pipeline')">📥 Pipeline Inbox</button>
-    </div>"""
+    </div>
+    {_setup_status_card()}"""
 
 # ── Tab: Evaluate ─────────────────────────────────────────────────────────────
 
@@ -813,16 +862,16 @@ def tab_dashboard():
 def tab_evaluate():
     if g := gate(): return g
     has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
-    warn = ""
+    mode_note = ""
     if not has_key:
-        warn = (
-            '<div class="info-banner" style="background:#422006;border-color:#92400e;color:#fcd34d">'
-            '<strong>API key missing</strong> — Set <code>ANTHROPIC_API_KEY</code> in '
-            + ("Render environment variables" if HOSTED else "your .env")
-            + ' to enable AI evaluation. Resume generation will still work.</div>'
+        mode_note = (
+            '<p style="font-size:.78rem;color:var(--yellow);margin-bottom:12px">'
+            '⚠ No API key — evaluation skipped, resume generation only. '
+            + ('Set <strong>ANTHROPIC_API_KEY</strong> in Render dashboard → Environment.' if HOSTED else 'Set <strong>ANTHROPIC_API_KEY</strong> env var.')
+            + '</p>'
         )
 
-    return f"""{warn}
+    return f"""
     <div class="input-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">
         <h3 style="margin:0">Job Description Input</h3>
@@ -832,6 +881,7 @@ def tab_evaluate():
           <option value="resume_only">Resume Only (no evaluation)</option>
         </select>
       </div>
+      {mode_note}
 
       <div class="tabs" id="evaluate-tabs">
         <button class="tab active" onclick="switchInput('ev','url')">🔗 Job URL</button>
