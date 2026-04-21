@@ -297,15 +297,16 @@ def pin():
 # ── Main shell ────────────────────────────────────────────────────────────────
 
 def _shell():
+    from ai_client import load_settings, has_valid_config
     hosted_badge = '<span class="badge badge-cloud">☁ Hosted</span>' if HOSTED else ""
     api_warn = ""
-    if not os.environ.get("ANTHROPIC_API_KEY"):
+    _ai_cfg = load_settings()
+    if not has_valid_config(_ai_cfg):
         api_warn = (
             '<div style="background:#422006;border:1px solid #92400e;border-radius:8px;'
             'padding:10px 16px;font-size:.82rem;color:#fcd34d;margin-bottom:16px">'
-            '<strong>No API key:</strong> Set <code>ANTHROPIC_API_KEY</code> in '
-            + ("Render environment variables" if HOSTED else "your .env or shell")
-            + ' to enable AI evaluation.</div>'
+            '<strong>No AI provider configured:</strong> Go to <a href="#" onclick="showTab(\'settings\')" '
+            'style="color:#fcd34d;text-decoration:underline">AI Settings</a> to set up your provider.</div>'
         )
     return f"""<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -472,6 +473,7 @@ select{{cursor:pointer}}
     <button class="nav-btn" id="nav-reports"    onclick="showTab('reports')"><span class="icon">📁</span><span>Reports</span></button>
     <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
     <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
+    <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
   </nav>
   <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
 </aside>
@@ -493,7 +495,7 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['dashboard','evaluate','resume','tracker','reports','pipeline','scanner'];
+const TABS = ['dashboard','evaluate','resume','tracker','reports','pipeline','scanner','settings'];
 let activeTab = '';
 
 function showTab(tab) {{
@@ -502,7 +504,8 @@ function showTab(tab) {{
   const titles = {{
     dashboard:'Dashboard', evaluate:'Evaluate Job Description',
     resume:'Resume Builder', tracker:'Application Tracker',
-    reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Portal Scanner'
+    reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Portal Scanner',
+    settings:'AI Provider Settings'
   }};
   document.getElementById('page-title').textContent = titles[tab] || tab;
   loadTab(tab);
@@ -730,7 +733,11 @@ showTab('dashboard');
 
 def _setup_status_card():
     """Status card shown on dashboard: setup health + data storage info."""
-    has_key     = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    from ai_client import load_settings, has_valid_config, get_active_provider
+    _ai_cfg  = load_settings()
+    _provider = get_active_provider(_ai_cfg)
+    _provider_labels = {"anthropic": "Anthropic Claude", "openai": "OpenAI", "ollama": "Ollama (local)"}
+    has_ai      = has_valid_config(_ai_cfg)
     has_cv      = (BASE / "cv.md").exists()
     has_portals = (BASE / "portals.yml").exists()
     has_profile = (BASE / "modes" / "_profile.md").exists()
@@ -747,8 +754,10 @@ def _setup_status_card():
         note  = f' <span style="color:var(--muted);font-size:.75rem">— {fix}</span>' if (not ok and fix) else ""
         return f'<div style="padding:4px 0;font-size:.82rem"><span style="color:{color}">{icon}</span> {label}{note}</div>'
 
+    ai_label = _provider_labels.get(_provider, _provider)
     rows = (
-        _row("Anthropic API key", has_key, "Set ANTHROPIC_API_KEY in Render → Environment" if HOSTED else "Set ANTHROPIC_API_KEY env var")
+        _row(f"AI provider ({ai_label})", has_ai,
+             '<a href="#" onclick="showTab(\'settings\')" style="color:var(--yellow)">Configure in AI Settings</a>')
         + _row("CV (cv.md)", has_cv, "Add cv.md to the project root")
         + _row("portals.yml", has_portals, "Auto-copied from template on next startup")
         + _row("modes/_profile.md", has_profile, "Auto-copied from template on next startup")
@@ -771,11 +780,14 @@ def index():
 
 @app.route("/health")
 def health():
+    from ai_client import load_settings, has_valid_config, get_active_provider
+    _s = load_settings()
     return jsonify(
         ok=True,
         hosted=HOSTED,
         cv=(BASE / "cv.md").exists(),
-        api_key=bool(os.environ.get("ANTHROPIC_API_KEY")),
+        ai_provider=get_active_provider(_s),
+        ai_configured=has_valid_config(_s),
     )
 
 # ── Tab: Dashboard ────────────────────────────────────────────────────────────
@@ -1226,7 +1238,9 @@ def stream_evaluate():
     url     = request.args.get("url", "").strip()
     text    = request.args.get("text", "").strip()
     mode    = request.args.get("mode", "pipeline")
-    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    from ai_client import load_settings, has_valid_config
+    _ai_settings = load_settings()
+    _ai_ready    = has_valid_config(_ai_settings)
 
     def _sse(payload):
         return "data: " + json.dumps(payload) + "\n\n"
@@ -1251,12 +1265,12 @@ def stream_evaluate():
             # Step 2: Evaluate
             if mode != "resume_only":
                 yield _sse({"type": "step", "step": "eval", "done": False})
-                if api_key:
-                    import anthropic as ac
-                    cv       = read_file("cv.md")
-                    shared   = read_file("modes/_shared.md")
-                    oferta   = read_file("modes/oferta.md")
-                    profile  = read_file("modes/_profile.md")
+                if _ai_ready:
+                    from ai_client import stream_chat
+                    cv      = read_file("cv.md")
+                    shared  = read_file("modes/_shared.md")
+                    oferta  = read_file("modes/oferta.md")
+                    profile = read_file("modes/_profile.md")
 
                     system_prompt = (
                         "You are a career advisor evaluating job fit for Prapanch (Punch) Kokkalemada.\n\n"
@@ -1269,17 +1283,10 @@ def stream_evaluate():
                         + (jd or "(no JD provided)")
                     )
 
-                    client = ac.Anthropic(api_key=api_key)
-                    with client.messages.stream(
-                        model="claude-haiku-4-5-20251001",
-                        max_tokens=4096,
-                        system=system_prompt,
-                        messages=[{"role": "user", "content": user_msg}],
-                    ) as stream:
-                        for chunk in stream.text_stream:
-                            yield _sse({"type": "chunk", "text": chunk})
+                    for chunk in stream_chat(system_prompt, user_msg, _ai_settings):
+                        yield _sse({"type": "chunk", "text": chunk})
                 else:
-                    yield _sse({"type": "chunk", "text": "No ANTHROPIC_API_KEY set — skipping evaluation.\n"})
+                    yield _sse({"type": "chunk", "text": "No AI provider configured — go to AI Settings to set one up.\n"})
                 yield _sse({"type": "step", "step": "eval", "done": True})
 
             # Step 3: Generate resume
@@ -1494,6 +1501,215 @@ def download():
     if not filepath.exists():
         return "File not found", 404
     return send_file(str(filepath), as_attachment=True)
+
+# ── Tab: AI Settings ─────────────────────────────────────────────────────────
+
+@app.route("/tab/settings")
+def tab_settings():
+    if g := gate(): return g
+    from ai_client import load_settings, ANTHROPIC_MODELS, OPENAI_MODELS
+    s = load_settings()
+    provider = s.get("provider", "anthropic")
+
+    def _opt(val, label, sel):
+        return f'<option value="{val}" {"selected" if sel == val else ""}>{label}</option>'
+
+    anthropic_opts = "".join(_opt(m, m, s["anthropic"].get("model","")) for m in ANTHROPIC_MODELS)
+    openai_opts    = "".join(_opt(m, m, s["openai"].get("model","")) for m in OPENAI_MODELS)
+
+    return f"""
+<div class="input-card" style="max-width:560px">
+  <h3 style="margin-bottom:16px;font-size:1rem">AI Provider</h3>
+  <p style="font-size:.82rem;color:var(--muted);margin-bottom:18px">
+    Choose which AI powers job evaluation. Anthropic Claude is recommended.<br>
+    Ollama lets you run models locally with no API cost.
+  </p>
+
+  <div id="ai-save-msg" style="display:none;background:#14532d;border:1px solid #166534;border-radius:6px;
+    padding:8px 14px;font-size:.82rem;color:#86efac;margin-bottom:14px">✅ Settings saved.</div>
+  <div id="ai-err-msg"  style="display:none;background:#450a0a;border:1px solid #991b1b;border-radius:6px;
+    padding:8px 14px;font-size:.82rem;color:#fca5a5;margin-bottom:14px"></div>
+
+  <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Provider</label>
+  <select id="ai-provider" onchange="toggleProviderPanels()"
+    style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+           border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">
+    <option value="anthropic" {"selected" if provider=="anthropic" else ""}>Anthropic Claude</option>
+    <option value="openai"    {"selected" if provider=="openai"    else ""}>OpenAI</option>
+    <option value="ollama"    {"selected" if provider=="ollama"    else ""}>Ollama (local)</option>
+  </select>
+
+  <!-- Anthropic panel -->
+  <div id="panel-anthropic" style="display:none">
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">API Key</label>
+    <input id="anthropic-key" type="password" placeholder="sk-ant-…"
+      value="{s['anthropic'].get('api_key','')}"
+      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model</label>
+    <select id="anthropic-model"
+      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">
+      {anthropic_opts}
+    </select>
+    <p style="font-size:.75rem;color:var(--muted)">
+      Get a key at <a href="https://console.anthropic.com" target="_blank"
+        style="color:var(--accent)">console.anthropic.com</a>
+    </p>
+  </div>
+
+  <!-- OpenAI panel -->
+  <div id="panel-openai" style="display:none">
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">API Key</label>
+    <input id="openai-key" type="password" placeholder="sk-…"
+      value="{s['openai'].get('api_key','')}"
+      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model</label>
+    <select id="openai-model"
+      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">
+      {openai_opts}
+    </select>
+    <p style="font-size:.75rem;color:var(--muted)">
+      Get a key at <a href="https://platform.openai.com/api-keys" target="_blank"
+        style="color:var(--accent)">platform.openai.com</a>
+    </p>
+  </div>
+
+  <!-- Ollama panel -->
+  <div id="panel-ollama" style="display:none">
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Ollama base URL</label>
+    <input id="ollama-url" type="text" placeholder="http://localhost:11434"
+      value="{s['ollama'].get('base_url','http://localhost:11434')}"
+      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model name</label>
+    <input id="ollama-model" type="text" placeholder="llama3.2"
+      value="{s['ollama'].get('model','llama3.2')}"
+      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
+             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
+    <p style="font-size:.75rem;color:var(--muted)">
+      Ollama must be running locally. Install at
+      <a href="https://ollama.com" target="_blank" style="color:var(--accent)">ollama.com</a>.
+      Recommended models: <code>llama3.2</code>, <code>mistral</code>, <code>qwen2.5</code>.
+    </p>
+  </div>
+
+  <div style="display:flex;gap:10px;margin-top:20px">
+    <button class="btn btn-primary" onclick="saveAISettings()">Save Settings</button>
+    <button class="btn btn-ghost"   onclick="testAIConnection()">Test Connection</button>
+  </div>
+  <div id="test-result" style="margin-top:12px;font-size:.82rem;color:var(--muted)"></div>
+</div>
+
+<script>
+function toggleProviderPanels() {{
+  const p = document.getElementById('ai-provider').value;
+  ['anthropic','openai','ollama'].forEach(id => {{
+    document.getElementById('panel-'+id).style.display = (id===p) ? 'block' : 'none';
+  }});
+}}
+toggleProviderPanels();
+
+async function saveAISettings() {{
+  const provider = document.getElementById('ai-provider').value;
+  const payload = {{
+    provider,
+    anthropic: {{
+      api_key: document.getElementById('anthropic-key')?.value || '',
+      model:   document.getElementById('anthropic-model')?.value || '',
+    }},
+    openai: {{
+      api_key: document.getElementById('openai-key')?.value || '',
+      model:   document.getElementById('openai-model')?.value || '',
+    }},
+    ollama: {{
+      base_url: document.getElementById('ollama-url')?.value || 'http://localhost:11434',
+      model:    document.getElementById('ollama-model')?.value || 'llama3.2',
+    }},
+  }};
+  const r = await fetch('/api/ai-settings', {{
+    method: 'POST',
+    headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify(payload),
+  }});
+  const data = await r.json();
+  const ok  = document.getElementById('ai-save-msg');
+  const err = document.getElementById('ai-err-msg');
+  if (data.ok) {{
+    ok.style.display = 'block'; err.style.display = 'none';
+    setTimeout(() => ok.style.display = 'none', 3000);
+  }} else {{
+    err.textContent = data.error || 'Save failed'; err.style.display = 'block'; ok.style.display = 'none';
+  }}
+}}
+
+async function testAIConnection() {{
+  const el = document.getElementById('test-result');
+  el.textContent = 'Testing…';
+  const r = await fetch('/api/ai-test');
+  const data = await r.json();
+  if (data.ok) {{
+    el.style.color = 'var(--green)';
+    el.textContent = '✅ Connected — ' + (data.model || data.provider);
+  }} else {{
+    el.style.color = 'var(--red)';
+    el.textContent = '❌ ' + (data.error || 'Connection failed');
+  }}
+}}
+</script>"""
+
+
+@app.route("/api/ai-settings", methods=["GET", "POST"])
+def api_ai_settings():
+    if g := gate(): return g
+    from ai_client import load_settings, save_settings
+    if request.method == "GET":
+        s = load_settings()
+        # Mask keys in GET response — show only whether they're set
+        masked = json.loads(json.dumps(s))
+        if masked["anthropic"].get("api_key"):
+            masked["anthropic"]["api_key"] = "••••••••"
+        if masked["openai"].get("api_key"):
+            masked["openai"]["api_key"] = "••••••••"
+        return jsonify(masked)
+
+    try:
+        data = request.get_json(force=True)
+        current = load_settings()
+        # Only update api_key if it's not the masked placeholder
+        for prov in ("anthropic", "openai"):
+            if prov in data and data[prov].get("api_key") == "••••••••":
+                data[prov]["api_key"] = current[prov].get("api_key", "")
+        current.update({k: v for k, v in data.items() if k in current or k == "provider"})
+        for prov in ("anthropic", "openai", "ollama"):
+            if prov in data:
+                current[prov].update(data[prov])
+        save_settings(current)
+        return jsonify(ok=True)
+    except Exception as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+
+
+@app.route("/api/ai-test")
+def api_ai_test():
+    if g := gate(): return g
+    from ai_client import load_settings, has_valid_config, stream_chat, get_active_provider
+    s = load_settings()
+    if not has_valid_config(s):
+        return jsonify(ok=False, error="No AI provider configured.")
+    try:
+        result = ""
+        for chunk in stream_chat("You are a test assistant.", "Reply with exactly: OK", s):
+            result += chunk
+            if len(result) > 200:
+                break
+        return jsonify(ok=True, provider=get_active_provider(s),
+                       model=s[get_active_provider(s)].get("model", ""))
+    except Exception as exc:
+        return jsonify(ok=False, error=str(exc))
+
 
 # ── Launch ────────────────────────────────────────────────────────────────────
 
