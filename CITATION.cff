@@ -1,19 +1,18 @@
 cff-version: 1.2.0
-message: "If you use career-ops, please cite it using these metadata."
-title: "Career-Ops: AI-Powered Job Search Pipeline"
+message: "If you use this project, please cite it using these metadata."
+title: "Punch Resume Builder: AI-Powered Resume Tailoring Pipeline"
 type: software
 authors:
-  - family-names: "Fernández de Valderrama"
-    given-names: "Santiago"
-    website: "https://santifer.io"
-url: "https://santifer.io"
-repository-code: "https://github.com/santifer/career-ops"
+  - family-names: "Kokkalemada"
+    given-names: "Prapanch"
+    website: "https://punch-k.github.io/Portfolio/"
+url: "https://punch-k.github.io/Portfolio/"
+repository-code: "https://github.com/Punch-k/punch-resume-builder"
 license: MIT
 keywords:
   - ai
+  - resume
   - job-search
   - claude-code
   - career
   - automation
-  - llmops
-  - go-tui
