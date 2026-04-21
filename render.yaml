@@ -4,7 +4,7 @@ services:
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt
-    startCommand: python web_app.py
+    startCommand: gunicorn web_app:app --bind 0.0.0.0:$PORT --workers 1 --threads 8 --timeout 120 --worker-class gthread
     envVars:
       - key: APP_PIN
         sync: false

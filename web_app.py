@@ -1,26 +1,66 @@
 """
-web_app.py — Full Career-Ops Web Interface
-==========================================
-Tabs: Dashboard · Evaluate · Tracker · Reports · Pipeline · Scanner
+web_app.py — Career-Ops Web Interface (production-ready)
+=========================================================
+Tabs: Dashboard · Evaluate · Resume · Tracker · Reports · Pipeline · Scanner
+
+Fixes vs. previous version:
+  - All tailor/resume_builder imports are LAZY (inside functions only)
+  - ensure_data_files() creates missing data files on startup
+  - RENDER flag drives hosted-vs-local feature gating
+  - X-Accel-Buffering: no on SSE responses
+  - /pipeline/remove endpoint
+  - /health endpoint
+  - gunicorn-compatible (no dev-server workarounds needed)
 """
 
-import os, re, json, subprocess, threading, webbrowser
+import os
+import re
+import json
+import subprocess
+import threading
+import webbrowser
 from datetime import datetime
 from pathlib import Path
-from flask import Flask, request, jsonify, send_file, render_template_string, session, redirect, Response, stream_with_context
 
-from tailor import scrape_jd, tailor_for_jd
-from resume_builder import build_resume
+from flask import (
+    Flask, request, jsonify, send_file,
+    render_template_string, session, redirect, Response,
+    stream_with_context
+)
 
 # ── Config ────────────────────────────────────────────────────────────────────
-app        = Flask(__name__)
+app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "punch-career-ops-2026")
 APP_PIN    = os.environ.get("APP_PIN", "")
 BASE       = Path(__file__).parent
 OUTPUT_DIR = BASE / "output"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
+RENDER = os.environ.get("RENDER") is not None
+HOSTED = RENDER   # alias for clarity
+
+# ── Startup: ensure required data files exist ─────────────────────────────────
+
+def ensure_data_files():
+    """Create required data files with empty headers if missing (e.g. fresh Render deploy)."""
+    files = {
+        "data/applications.md": (
+            "# Applications Tracker\n\n"
+            "| # | Date | Company | Role | Score | Status | PDF | Report | Notes |\n"
+            "|---|------|---------|------|-------|--------|-----|--------|-------|\n"
+        ),
+        "data/pipeline.md": "# Pipeline — Pending URLs\n\n",
+    }
+    for rel, default in files.items():
+        p = BASE / rel
+        p.parent.mkdir(exist_ok=True)
+        if not p.exists():
+            p.write_text(default, encoding="utf-8")
+
+ensure_data_files()
+
 # ── Auth ──────────────────────────────────────────────────────────────────────
+
 def pin_required():
     return APP_PIN and session.get("authed") != APP_PIN
 
@@ -29,22 +69,32 @@ def gate():
         return redirect("/pin")
 
 # ── Data helpers ──────────────────────────────────────────────────────────────
+
 def read_file(rel):
     p = BASE / rel
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 def parse_tracker():
+    """Parse applications.md — columns: # | Date | Company | Role | Score | Status | PDF | Report | Notes"""
     rows = []
     for line in read_file("data/applications.md").splitlines():
-        if not line.startswith("|") or line.startswith("| #") or line.startswith("|---"):
+        if not line.startswith("|"):
+            continue
+        stripped = line.strip("|").strip()
+        if stripped.startswith("#") or stripped.startswith("---") or stripped.startswith("-|-"):
             continue
         cols = [c.strip() for c in line.strip("|").split("|")]
-        if len(cols) >= 8:
+        if len(cols) >= 8 and cols[0] not in ("#", "---", ""):
             rows.append({
-                "num": cols[0], "date": cols[1], "company": cols[2],
-                "role": cols[3], "score": cols[4], "status": cols[5],
-                "pdf": cols[6], "report": cols[7],
-                "notes": cols[8] if len(cols) > 8 else ""
+                "num":    cols[0],
+                "date":   cols[1],
+                "company":cols[2],
+                "role":   cols[3],
+                "score":  cols[4],   # Score BEFORE Status in applications.md
+                "status": cols[5],
+                "pdf":    cols[6],
+                "report": cols[7],
+                "notes":  cols[8] if len(cols) > 8 else "",
             })
     return rows
 
@@ -55,9 +105,9 @@ def parse_pipeline():
         if line.startswith("- [ ]"):
             parts = line[5:].strip().split("|")
             urls.append({
-                "url": parts[0].strip(),
+                "url":     parts[0].strip(),
                 "company": parts[1].strip() if len(parts) > 1 else "",
-                "title": parts[2].strip() if len(parts) > 2 else ""
+                "title":   parts[2].strip() if len(parts) > 2 else "",
             })
     return urls
 
@@ -65,8 +115,11 @@ def list_reports():
     reports = []
     d = BASE / "reports"
     if d.exists():
-        for f in sorted(d.glob("*.md"), reverse=True)[:50]:
-            reports.append({"file": f.name, "name": f.stem})
+        for f in sorted(d.glob("*.md"), reverse=True)[:60]:
+            # extract date from filename like 001-company-2025-01-15.md
+            date_match = re.search(r"(\d{4}-\d{2}-\d{2})", f.stem)
+            date_str = date_match.group(1) if date_match else ""
+            reports.append({"file": f.name, "name": f.stem, "date": date_str})
     return reports
 
 def tracker_stats():
@@ -81,10 +134,122 @@ def tracker_stats():
         m = re.search(r"(\d+\.?\d*)/5", r["score"])
         if m:
             scores.append(float(m.group(1)))
-    avg = round(sum(scores)/len(scores), 1) if scores else 0
-    return {"total": total, "statuses": statuses, "avg_score": avg, "recent": rows[:5]}
+    avg = round(sum(scores) / len(scores), 1) if scores else 0
+    return {
+        "total": total,
+        "statuses": statuses,
+        "avg_score": avg,
+        "recent": rows[:5],
+        "evaluated": statuses.get("Evaluated", 0),
+        "applied": statuses.get("Applied", 0),
+    }
 
-# ── PIN gate ──────────────────────────────────────────────────────────────────
+def portal_count():
+    """Return number of portals configured."""
+    p = BASE / "portals.yml"
+    if not p.exists():
+        return "45+"
+    try:
+        text = p.read_text(encoding="utf-8")
+        count = len(re.findall(r"^\s{4}\w", text, re.M))
+        return str(count) if count > 0 else "45+"
+    except Exception:
+        return "45+"
+
+def render_markdown(md: str) -> str:
+    """Convert markdown to HTML for report display."""
+    lines = md.splitlines()
+    out = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        raw = line
+
+        # Headings
+        if line.startswith("### "):
+            out.append(f"<h3>{_inline(line[4:])}</h3>")
+            i += 1; continue
+        if line.startswith("## "):
+            out.append(f"<h2>{_inline(line[3:])}</h2>")
+            i += 1; continue
+        if line.startswith("# "):
+            out.append(f"<h1>{_inline(line[2:])}</h1>")
+            i += 1; continue
+
+        # HR
+        if re.match(r"^---+$", line.strip()):
+            out.append("<hr>")
+            i += 1; continue
+
+        # Table: collect consecutive table lines
+        if line.startswith("|"):
+            table_lines = []
+            while i < len(lines) and lines[i].startswith("|"):
+                table_lines.append(lines[i])
+                i += 1
+            out.append(_render_table(table_lines))
+            continue
+
+        # Bullet list: collect consecutive bullet lines
+        if line.startswith("- ") or line.startswith("* "):
+            out.append("<ul>")
+            while i < len(lines) and (lines[i].startswith("- ") or lines[i].startswith("* ")):
+                out.append(f"<li>{_inline(lines[i][2:])}</li>")
+                i += 1
+            out.append("</ul>")
+            continue
+
+        # Code block
+        if line.startswith("```"):
+            code_lines = []
+            i += 1
+            while i < len(lines) and not lines[i].startswith("```"):
+                code_lines.append(lines[i])
+                i += 1
+            i += 1  # skip closing ```
+            out.append("<pre><code>" + "\n".join(code_lines) + "</code></pre>")
+            continue
+
+        # Blank line
+        if line.strip() == "":
+            out.append("<br>")
+            i += 1; continue
+
+        # Paragraph / normal line
+        out.append(f"<p>{_inline(line)}</p>")
+        i += 1
+
+    return "\n".join(out)
+
+def _inline(text: str) -> str:
+    """Process inline markdown: bold, italic, code, links."""
+    # Score highlight  e.g. **Score: 4.2/5**
+    text = re.sub(
+        r'\*\*(Score[^*]*?\d+\.?\d*/5[^*]*?)\*\*',
+        r'<strong style="color:var(--accent)">\1</strong>',
+        text
+    )
+    text = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', text)
+    text = re.sub(r'\*(.+?)\*',     r'<em>\1</em>',         text)
+    text = re.sub(r'`(.+?)`',       r'<code>\1</code>',     text)
+    text = re.sub(r'\[([^\]]+)\]\(([^)]+)\)', r'<a href="\2" target="_blank">\1</a>', text)
+    return text
+
+def _render_table(lines: list) -> str:
+    """Convert markdown table lines to HTML table."""
+    html = ['<table>']
+    for idx, line in enumerate(lines):
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        # skip separator row
+        if all(re.match(r"^-+$", c.strip()) for c in cells if c.strip()):
+            continue
+        tag = "th" if idx == 0 else "td"
+        html.append("<tr>" + "".join(f"<{tag}>{_inline(c)}</{tag}>" for c in cells) + "</tr>")
+    html.append("</table>")
+    return "\n".join(html)
+
+# ── PIN page ──────────────────────────────────────────────────────────────────
+
 PIN_HTML = """<!DOCTYPE html><html><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Career-Ops · Login</title>
@@ -98,14 +263,14 @@ input:focus{border-color:#6366f1}
 button{margin-top:16px;width:100%;padding:14px;font-size:1rem;font-weight:600;background:#6366f1;color:white;border:none;border-radius:8px;cursor:pointer}
 button:hover{background:#4f46e5}.err{color:#f87171;margin-top:12px;font-size:.9rem}
 </style></head><body><div class="box">
-<h1>🚀 Career-Ops</h1><p>Enter your access PIN</p>
+<h1>Career-Ops</h1><p>Enter your access PIN</p>
 <form method="post">
   <input type="password" name="pin" maxlength="8" autofocus placeholder="••••">
   <button>Unlock</button>
   {% if error %}<p class="err">Wrong PIN — try again</p>{% endif %}
 </form></div></body></html>"""
 
-@app.route("/pin", methods=["GET","POST"])
+@app.route("/pin", methods=["GET", "POST"])
 def pin():
     error = False
     if request.method == "POST":
@@ -116,418 +281,695 @@ def pin():
     return render_template_string(PIN_HTML, error=error)
 
 # ── Main shell ────────────────────────────────────────────────────────────────
-SHELL = """<!DOCTYPE html><html lang="en"><head>
+
+def _shell():
+    hosted_badge = '<span class="badge badge-cloud">☁ Hosted</span>' if HOSTED else ""
+    api_warn = ""
+    if not os.environ.get("ANTHROPIC_API_KEY"):
+        api_warn = (
+            '<div style="background:#422006;border:1px solid #92400e;border-radius:8px;'
+            'padding:10px 16px;font-size:.82rem;color:#fcd34d;margin-bottom:16px">'
+            '<strong>No API key:</strong> Set <code>ANTHROPIC_API_KEY</code> in '
+            + ("Render environment variables" if HOSTED else "your .env or shell")
+            + ' to enable AI evaluation.</div>'
+        )
+    return f"""<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Career-Ops · Punch Kokkalemada</title>
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-:root{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#6366f1;--green:#22c55e;--red:#ef4444;--yellow:#eab308}
-body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden}
+*{{box-sizing:border-box;margin:0;padding:0}}
+:root{{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#6366f1;--green:#22c55e;--red:#ef4444;--yellow:#eab308}}
+body{{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden}}
 
 /* Sidebar */
-.sidebar{width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
-.logo{padding:20px 16px;font-weight:700;font-size:1rem;color:var(--text);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}
-.logo span{color:var(--accent)}
-nav{flex:1;padding:12px 8px}
-.nav-btn{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:none;background:none;color:var(--muted);font-size:.9rem;border-radius:8px;cursor:pointer;text-align:left;transition:all .15s}
-.nav-btn:hover{background:#ffffff10;color:var(--text)}
-.nav-btn.active{background:var(--accent);color:white}
-.nav-btn .icon{font-size:1.1rem;width:20px}
+.sidebar{{width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}}
+.logo{{padding:18px 16px 14px;font-weight:700;font-size:.95rem;color:var(--text);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}}
+.logo-icon{{font-size:1.3rem}}
+nav{{flex:1;padding:12px 8px;overflow-y:auto}}
+.nav-btn{{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:none;background:none;color:var(--muted);font-size:.88rem;border-radius:8px;cursor:pointer;text-align:left;transition:all .15s;font-family:inherit}}
+.nav-btn:hover{{background:#ffffff10;color:var(--text)}}
+.nav-btn.active{{background:var(--accent);color:white}}
+.nav-btn .icon{{font-size:1rem;width:18px;text-align:center}}
+.sidebar-footer{{padding:12px 16px;border-top:1px solid var(--border);font-size:.75rem;color:var(--muted);line-height:1.5}}
 
-/* Main area */
-.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
-.topbar{padding:16px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface)}
-.topbar h2{font-size:1.1rem;font-weight:600}
-.badge{padding:4px 10px;border-radius:20px;font-size:.75rem;font-weight:600}
-.badge-green{background:#14532d;color:var(--green)}
-.content{flex:1;overflow-y:auto;padding:24px}
+/* Main */
+.main{{flex:1;display:flex;flex-direction:column;overflow:hidden}}
+.topbar{{padding:14px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface);gap:12px}}
+.topbar h2{{font-size:1rem;font-weight:600}}
+.topbar-badges{{display:flex;gap:8px;align-items:center}}
+.badge{{padding:3px 9px;border-radius:20px;font-size:.72rem;font-weight:600}}
+.badge-green{{background:#14532d;color:var(--green)}}
+.badge-cloud{{background:#1e3a5f;color:#60a5fa}}
+.content{{flex:1;overflow-y:auto;padding:24px}}
 
 /* Cards */
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:16px;margin-bottom:24px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px}
-.card .num{font-size:2rem;font-weight:700;color:var(--accent)}
-.card .label{font-size:.8rem;color:var(--muted);margin-top:4px}
+.cards{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-bottom:24px}}
+.card{{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;border-top:3px solid var(--accent)}}
+.card .num{{font-size:1.8rem;font-weight:700;color:var(--text)}}
+.card .label{{font-size:.78rem;color:var(--muted);margin-top:4px}}
+.card.card-green{{border-top-color:var(--green)}}
+.card.card-yellow{{border-top-color:var(--yellow)}}
+.card.card-red{{border-top-color:var(--red)}}
 
-/* Table */
-.tbl-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;font-size:.85rem}
-th{text-align:left;padding:10px 12px;color:var(--muted);border-bottom:1px solid var(--border);font-weight:500;white-space:nowrap}
-td{padding:10px 12px;border-bottom:1px solid var(--border)20;vertical-align:top}
-tr:hover td{background:#ffffff05}
-.pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:.75rem;font-weight:600}
-.pill-eval{background:#1e3a5f;color:#60a5fa}
-.pill-applied{background:#14532d;color:#4ade80}
-.pill-skip{background:#3f1212;color:#f87171}
-.pill-default{background:#1e293b;color:var(--muted)}
+/* Tables */
+.tbl-wrap{{overflow-x:auto}}
+table{{width:100%;border-collapse:collapse;font-size:.83rem}}
+th{{text-align:left;padding:9px 12px;color:var(--muted);border-bottom:1px solid var(--border);font-weight:500;white-space:nowrap}}
+td{{padding:9px 12px;border-bottom:1px solid rgba(51,65,85,.5);vertical-align:middle}}
+tr:hover td{{background:#ffffff05}}
+
+/* Status pills */
+.pill{{display:inline-block;padding:2px 8px;border-radius:20px;font-size:.72rem;font-weight:600;white-space:nowrap}}
+.pill-eval{{background:#1e3a5f;color:#60a5fa}}
+.pill-applied{{background:#14532d;color:#4ade80}}
+.pill-interview{{background:#2d1b69;color:#a78bfa}}
+.pill-offer{{background:#064e3b;color:#6ee7b7}}
+.pill-rejected{{background:#3f1212;color:#f87171}}
+.pill-skip{{background:#2d1b00;color:#fbbf24}}
+.pill-default{{background:#1e293b;color:var(--muted)}}
+
+/* Score colors */
+.score-high{{color:var(--green);font-weight:600}}
+.score-mid{{color:var(--yellow);font-weight:600}}
+.score-low{{color:var(--red);font-weight:600}}
 
 /* Input areas */
-.input-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:24px;margin-bottom:16px}
-.input-card label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:8px;font-weight:500}
-input[type=text],input[type=url],textarea,select{width:100%;padding:12px 14px;background:#0f172a;border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.9rem;font-family:inherit;outline:none;transition:border-color .2s;resize:vertical}
-input:focus,textarea:focus{border-color:var(--accent)}
+.input-card{{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px;margin-bottom:16px}}
+.input-card label{{display:block;font-size:.82rem;color:var(--muted);margin-bottom:7px;font-weight:500}}
+.input-card h3{{font-size:.9rem;font-weight:600;margin-bottom:14px}}
+input[type=text],input[type=url],textarea,select{{width:100%;padding:10px 13px;background:#0f172a;border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.88rem;font-family:inherit;outline:none;transition:border-color .2s;resize:vertical}}
+input:focus,textarea:focus,select:focus{{border-color:var(--accent)}}
+select{{cursor:pointer}}
 
 /* Buttons */
-.btn{padding:10px 20px;border:none;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .15s;font-family:inherit}
-.btn-primary{background:var(--accent);color:white}
-.btn-primary:hover{background:#4f46e5}
-.btn-primary:disabled{background:#334155;color:var(--muted);cursor:not-allowed}
-.btn-sm{padding:6px 12px;font-size:.8rem}
-.btn-red{background:#7f1d1d;color:#fca5a5}
-.btn-green{background:#14532d;color:#86efac}
-
-/* Output stream */
-.stream-box{background:#020817;border:1px solid var(--border);border-radius:8px;padding:16px;font-family:monospace;font-size:.8rem;white-space:pre-wrap;max-height:480px;overflow-y:auto;color:#e2e8f0;line-height:1.6}
+.btn{{padding:9px 18px;border:none;border-radius:8px;font-size:.88rem;font-weight:600;cursor:pointer;transition:all .15s;font-family:inherit;display:inline-flex;align-items:center;gap:6px}}
+.btn-primary{{background:var(--accent);color:white}}
+.btn-primary:hover{{background:#4f46e5}}
+.btn-primary:disabled{{background:#334155;color:var(--muted);cursor:not-allowed}}
+.btn-sm{{padding:5px 10px;font-size:.78rem}}
+.btn-red{{background:#7f1d1d;color:#fca5a5}}
+.btn-red:hover{{background:#991b1b}}
+.btn-ghost{{background:transparent;border:1px solid var(--border);color:var(--muted)}}
+.btn-ghost:hover{{background:#ffffff10;color:var(--text)}}
 
 /* Tabs within page */
-.tabs{display:flex;gap:8px;margin-bottom:20px}
-.tab{padding:8px 16px;border:1px solid var(--border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;font-size:.85rem;font-family:inherit}
-.tab.active{background:var(--accent);color:white;border-color:var(--accent)}
+.tabs{{display:flex;gap:6px;margin-bottom:16px}}
+.tab{{padding:7px 14px;border:1px solid var(--border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;font-size:.83rem;font-family:inherit;transition:all .15s}}
+.tab.active{{background:var(--accent);color:white;border-color:var(--accent)}}
 
-/* Status dots */
-.dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px}
-.dot-green{background:var(--green)}.dot-red{background:var(--red)}.dot-yellow{background:var(--yellow)}
-
-/* Report view */
-.report-body{background:#020817;border:1px solid var(--border);border-radius:8px;padding:24px;font-size:.85rem;line-height:1.8;max-height:600px;overflow-y:auto}
-.report-body h1,.report-body h2,.report-body h3{color:#a5b4fc;margin:16px 0 8px}
-.report-body table{margin:12px 0}
-.report-body td,.report-body th{border:1px solid var(--border);padding:6px 10px}
-
-/* Downloads */
-.dl-row{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap}
-.dl-btn{padding:12px 20px;border-radius:8px;font-weight:700;font-size:.9rem;text-decoration:none;display:inline-block;cursor:pointer;border:none;font-family:inherit}
-.dl-pdf{background:var(--red);color:white}
-.dl-docx{background:#1d4ed8;color:white}
+/* Stream output */
+.stream-box{{background:#020817;border:1px solid var(--border);border-radius:8px;padding:16px;font-family:'Cascadia Code','Fira Code',monospace;font-size:.78rem;white-space:pre-wrap;max-height:480px;overflow-y:auto;color:#e2e8f0;line-height:1.7}}
 
 /* Progress steps */
-.steps{list-style:none;margin-top:12px}
-.steps li{padding:3px 0;font-size:.85rem;color:var(--muted)}
-.steps li.done{color:var(--green)}
-.steps li.active{color:var(--accent)}
+.steps{{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}}
+.step-item{{display:flex;align-items:center;gap:5px;font-size:.78rem;padding:4px 10px;border-radius:20px;background:var(--surface);border:1px solid var(--border);color:var(--muted)}}
+.step-item.done{{background:#14532d22;border-color:var(--green);color:var(--green)}}
+.step-item.active{{background:#1e3a5f;border-color:#60a5fa;color:#60a5fa}}
+
+/* Download row */
+.dl-row{{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}}
+.dl-btn{{padding:11px 18px;border-radius:8px;font-weight:700;font-size:.88rem;text-decoration:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:none;font-family:inherit}}
+.dl-pdf{{background:var(--red);color:white}}
+.dl-docx{{background:#1d4ed8;color:white}}
+
+/* Report pane */
+.report-body{{background:#020817;border:1px solid var(--border);border-radius:8px;padding:22px;font-size:.84rem;line-height:1.85;overflow-y:auto}}
+.report-body h1,.report-body h2,.report-body h3{{color:#a5b4fc;margin:18px 0 8px}}
+.report-body h1{{font-size:1.1rem;border-bottom:1px solid var(--border);padding-bottom:6px}}
+.report-body h2{{font-size:.98rem}}
+.report-body h3{{font-size:.9rem}}
+.report-body table{{margin:10px 0;border-collapse:collapse;width:100%}}
+.report-body td,.report-body th{{border:1px solid var(--border);padding:6px 10px;font-size:.8rem}}
+.report-body th{{background:var(--surface);color:var(--muted)}}
+.report-body hr{{border:none;border-top:1px solid var(--border);margin:14px 0}}
+.report-body ul{{padding-left:20px;margin:8px 0}}
+.report-body li{{margin:3px 0}}
+.report-body p{{margin:4px 0}}
+.report-body pre{{background:#020817;border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto;font-size:.78rem;margin:8px 0}}
+.report-body code{{font-family:monospace;font-size:.82rem;background:#1e293b;padding:1px 4px;border-radius:3px}}
+.report-body a{{color:#60a5fa;text-decoration:none}}
+.report-body a:hover{{text-decoration:underline}}
+
+/* Welcome state */
+.welcome-card{{text-align:center;padding:48px 24px;color:var(--muted)}}
+.welcome-card .icon{{font-size:3rem;margin-bottom:16px}}
+.welcome-card h3{{color:var(--text);margin-bottom:8px;font-size:1.1rem}}
 
 /* Spinner */
-@keyframes spin{to{transform:rotate(360deg)}}
-.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}
+@keyframes spin{{to{{transform:rotate(360deg)}}}}
+.spin{{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}}
+
+/* Filter bar */
+.filter-bar{{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}}
+.filter-bar input{{flex:1;min-width:160px}}
+.filter-bar select{{width:auto;min-width:140px}}
+
+/* Info banner */
+.info-banner{{background:#1e3a5f;border:1px solid #1d4ed8;border-radius:10px;padding:16px 20px;font-size:.85rem;color:#bfdbfe;line-height:1.7;margin-bottom:16px}}
+.info-banner strong{{color:#93c5fd}}
 
 /* Scrollbar */
-::-webkit-scrollbar{width:6px;height:6px}
-::-webkit-scrollbar-track{background:transparent}
-::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+::-webkit-scrollbar{{width:5px;height:5px}}
+::-webkit-scrollbar-track{{background:transparent}}
+::-webkit-scrollbar-thumb{{background:var(--border);border-radius:3px}}
 
-@media(max-width:640px){
-  .sidebar{width:52px}.sidebar .nav-btn span{display:none}.logo span:last-child{display:none}
-  .content{padding:12px}
-}
+@media(max-width:640px){{
+  .sidebar{{width:48px}}
+  .sidebar .nav-btn span:last-child{{display:none}}
+  .logo .logo-text{{display:none}}
+  .content{{padding:12px}}
+  .cards{{grid-template-columns:repeat(2,1fr)}}
+}}
 </style>
 </head>
 <body>
 
 <!-- Sidebar -->
 <aside class="sidebar">
-  <div class="logo">🚀 <span>Career-Ops</span></div>
+  <div class="logo">
+    <span class="logo-icon">🚀</span>
+    <span class="logo-text">Career-Ops</span>
+  </div>
   <nav>
-    <button class="nav-btn" id="nav-dashboard" onclick="showTab('dashboard')">
-      <span class="icon">🏠</span><span>Dashboard</span>
-    </button>
-    <button class="nav-btn" id="nav-evaluate" onclick="showTab('evaluate')">
-      <span class="icon">⚡</span><span>Evaluate JD</span>
-    </button>
-    <button class="nav-btn" id="nav-resume" onclick="showTab('resume')">
-      <span class="icon">📄</span><span>Resume Builder</span>
-    </button>
-    <button class="nav-btn" id="nav-tracker" onclick="showTab('tracker')">
-      <span class="icon">📊</span><span>Tracker</span>
-    </button>
-    <button class="nav-btn" id="nav-reports" onclick="showTab('reports')">
-      <span class="icon">📁</span><span>Reports</span>
-    </button>
-    <button class="nav-btn" id="nav-pipeline" onclick="showTab('pipeline')">
-      <span class="icon">📥</span><span>Pipeline</span>
-    </button>
-    <button class="nav-btn" id="nav-scanner" onclick="showTab('scanner')">
-      <span class="icon">🔍</span><span>Scanner</span>
-    </button>
+    <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
+    <button class="nav-btn" id="nav-evaluate"   onclick="showTab('evaluate')"><span class="icon">⚡</span><span>Evaluate JD</span></button>
+    <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
+    <button class="nav-btn" id="nav-tracker"    onclick="showTab('tracker')"><span class="icon">📊</span><span>Tracker</span></button>
+    <button class="nav-btn" id="nav-reports"    onclick="showTab('reports')"><span class="icon">📁</span><span>Reports</span></button>
+    <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
+    <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
   </nav>
+  <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
 </aside>
 
 <!-- Main -->
 <div class="main">
   <div class="topbar">
     <h2 id="page-title">Dashboard</h2>
-    <span class="badge badge-green">● Live</span>
+    <div class="topbar-badges">
+      <span class="badge badge-green">● Live</span>
+      {hosted_badge}
+    </div>
   </div>
-  <div class="content" id="content">Loading…</div>
+  <div class="content" id="content">
+    {api_warn}
+    <div style="color:var(--muted);padding:40px;text-align:center"><span class="spin"></span> Loading…</div>
+  </div>
 </div>
 
 <script>
+const HOSTED = {'true' if HOSTED else 'false'};
 const TABS = ['dashboard','evaluate','resume','tracker','reports','pipeline','scanner'];
 let activeTab = '';
 
-function showTab(tab) {
+function showTab(tab) {{
   activeTab = tab;
   TABS.forEach(t => document.getElementById('nav-'+t).classList.toggle('active', t===tab));
-  document.getElementById('page-title').textContent = {
+  const titles = {{
     dashboard:'Dashboard', evaluate:'Evaluate Job Description',
     resume:'Resume Builder', tracker:'Application Tracker',
     reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Portal Scanner'
-  }[tab];
+  }};
+  document.getElementById('page-title').textContent = titles[tab] || tab;
   loadTab(tab);
-}
+}}
 
-async function loadTab(tab) {
-  document.getElementById('content').innerHTML = '<div style="color:var(--muted);padding:40px;text-align:center"><span class="spin"></span> Loading…</div>';
-  try {
+async function loadTab(tab) {{
+  document.getElementById('content').innerHTML =
+    '<div style="color:var(--muted);padding:40px;text-align:center"><span class="spin"></span> Loading…</div>';
+  try {{
     const r = await fetch('/tab/'+tab);
     document.getElementById('content').innerHTML = await r.text();
-  } catch(e) {
-    document.getElementById('content').innerHTML = '<p style="color:var(--red);padding:20px">Error loading tab.</p>';
-  }
-}
+  }} catch(e) {{
+    document.getElementById('content').innerHTML =
+      '<p style="color:var(--red);padding:20px">Error loading tab: '+e.message+'</p>';
+  }}
+}}
 
-// ── Evaluate ──
-function startEval() {
-  const url   = document.getElementById('ev-url')?.value.trim();
-  const text  = document.getElementById('ev-text')?.value.trim();
-  const mode  = document.getElementById('ev-mode')?.value || 'evaluate';
+// ── Evaluate ──────────────────────────────────────────────────────────────────
+function startEval() {{
+  const url  = document.getElementById('ev-url')?.value.trim() || '';
+  const text = document.getElementById('ev-text')?.value.trim() || '';
+  const mode = document.getElementById('ev-mode')?.value || 'pipeline';
   const input = url || text;
-  if (!input) { alert('Paste a job URL or description first.'); return; }
+  if (!input) {{ alert('Paste a job URL or description first.'); return; }}
 
-  document.getElementById('ev-btn').disabled = true;
+  const btn = document.getElementById('ev-btn');
+  btn.disabled = true;
   document.getElementById('ev-output').style.display = 'block';
   const box = document.getElementById('ev-stream');
   box.textContent = '';
   document.getElementById('ev-downloads').style.display = 'none';
 
-  const es = new EventSource('/stream/evaluate?url='+encodeURIComponent(url||'')+'&text='+encodeURIComponent(text||'')+'&mode='+mode);
-  es.onmessage = e => {
-    const d = JSON.parse(e.data);
-    if (d.type === 'chunk')  { box.textContent += d.text; box.scrollTop = box.scrollHeight; }
-    if (d.type === 'pdf')    {
-      document.getElementById('ev-downloads').style.display = 'flex';
-      document.getElementById('ev-dl-pdf').href  = '/download?file='+encodeURIComponent(d.pdf);
-      document.getElementById('ev-dl-docx').href = '/download?file='+encodeURIComponent(d.docx);
-      document.getElementById('ev-btn').disabled = false;
-    }
-    if (d.type === 'done')   { document.getElementById('ev-btn').disabled = false; es.close(); }
-    if (d.type === 'error')  { box.textContent += '\n\nERROR: '+d.msg; document.getElementById('ev-btn').disabled = false; es.close(); }
-  };
-  es.onerror = () => { box.textContent += '\n\n[Connection lost]'; document.getElementById('ev-btn').disabled = false; es.close(); };
-}
+  // Reset steps
+  ['step-fetch','step-eval','step-resume','step-done'].forEach(id => {{
+    const el = document.getElementById(id);
+    if (el) {{ el.className = 'step-item'; }}
+  }});
 
-// ── Resume only ──
-async function buildResume() {
-  const url  = document.getElementById('rb-url')?.value.trim();
-  const text = document.getElementById('rb-text')?.value.trim();
-  if (!url && !text) { alert('Paste a job URL or description first.'); return; }
+  const qs = new URLSearchParams({{url, text, mode}});
+  const es = new EventSource('/stream/evaluate?' + qs.toString());
+
+  es.onmessage = e => {{
+    try {{
+      const d = JSON.parse(e.data);
+      if (d.type === 'step') {{
+        const el = document.getElementById('step-'+d.step);
+        if (el) el.className = 'step-item ' + (d.done ? 'done' : 'active');
+      }}
+      if (d.type === 'chunk') {{
+        box.textContent += d.text;
+        box.scrollTop = box.scrollHeight;
+      }}
+      if (d.type === 'resume') {{
+        const dl = document.getElementById('ev-downloads');
+        dl.style.display = 'flex';
+        const pdfBtn = document.getElementById('ev-dl-pdf');
+        const docxBtn = document.getElementById('ev-dl-docx');
+        if (d.pdf && !HOSTED) {{
+          pdfBtn.href = '/download?file='+encodeURIComponent(d.pdf);
+          pdfBtn.style.display = 'inline-flex';
+        }} else {{
+          pdfBtn.style.display = 'none';
+        }}
+        if (d.docx) {{
+          docxBtn.href = '/download?file='+encodeURIComponent(d.docx);
+          docxBtn.style.display = 'inline-flex';
+        }}
+        const stepEl = document.getElementById('step-resume');
+        if (stepEl) stepEl.className = 'step-item done';
+      }}
+      if (d.type === 'done') {{
+        btn.disabled = false;
+        const stepEl = document.getElementById('step-done');
+        if (stepEl) stepEl.className = 'step-item done';
+        es.close();
+      }}
+      if (d.type === 'error') {{
+        box.textContent += '\\n\\nERROR: ' + d.msg;
+        btn.disabled = false;
+        es.close();
+      }}
+    }} catch(err) {{}}
+  }};
+  es.onerror = () => {{
+    box.textContent += '\\n\\n[Connection closed]';
+    btn.disabled = false;
+    es.close();
+  }};
+}}
+
+// ── Resume builder ────────────────────────────────────────────────────────────
+async function buildResume() {{
+  const url  = document.getElementById('rb-url')?.value.trim() || '';
+  const text = document.getElementById('rb-text')?.value.trim() || '';
+  if (!url && !text) {{ alert('Paste a job URL or description first.'); return; }}
+
   const btn = document.getElementById('rb-btn');
   btn.disabled = true;
-  document.getElementById('rb-status').style.display = 'block';
-  document.getElementById('rb-status').textContent = '⏳ Building resume…';
+  const status = document.getElementById('rb-status');
+  status.style.display = 'block';
+  status.innerHTML = '<span class="spin"></span> Building resume…';
   document.getElementById('rb-downloads').style.display = 'none';
-  try {
-    const r = await fetch('/generate', {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({url, jd_text: text})
-    });
-    const d = await r.json();
-    if (d.error) { document.getElementById('rb-status').textContent = '❌ '+d.error; }
-    else {
-      document.getElementById('rb-status').textContent = '✅ Resume ready for '+d.company;
-      document.getElementById('rb-downloads').style.display = 'flex';
-      document.getElementById('rb-dl-pdf').href  = '/download?file='+encodeURIComponent(d.pdf_file);
-      document.getElementById('rb-dl-docx').href = '/download?file='+encodeURIComponent(d.docx_file);
-    }
-  } catch(e) { document.getElementById('rb-status').textContent = '❌ Request failed'; }
-  btn.disabled = false;
-}
 
-// ── Pipeline ──
-async function addPipeline() {
+  try {{
+    const r = await fetch('/generate', {{
+      method: 'POST',
+      headers: {{'Content-Type': 'application/json'}},
+      body: JSON.stringify({{url, jd_text: text}})
+    }});
+    const d = await r.json();
+    if (d.error) {{
+      status.innerHTML = '❌ ' + d.error;
+    }} else {{
+      status.innerHTML = '✅ Resume ready for ' + (d.company || 'the role');
+      const dl = document.getElementById('rb-downloads');
+      dl.style.display = 'flex';
+      const pdfBtn = document.getElementById('rb-dl-pdf');
+      const docxBtn = document.getElementById('rb-dl-docx');
+      if (d.pdf_file && !HOSTED) {{
+        pdfBtn.href = '/download?file='+encodeURIComponent(d.pdf_file);
+        pdfBtn.style.display = 'inline-flex';
+      }} else {{
+        pdfBtn.style.display = 'none';
+      }}
+      if (d.docx_file) {{
+        docxBtn.href = '/download?file='+encodeURIComponent(d.docx_file);
+        docxBtn.style.display = 'inline-flex';
+      }}
+    }}
+  }} catch(e) {{
+    status.innerHTML = '❌ Request failed: ' + e.message;
+  }}
+  btn.disabled = false;
+}}
+
+// ── Pipeline ──────────────────────────────────────────────────────────────────
+async function addPipeline() {{
   const url = document.getElementById('pl-url').value.trim();
   if (!url) return;
-  const r = await fetch('/pipeline/add', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url})});
+  const r = await fetch('/pipeline/add', {{
+    method: 'POST',
+    headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{url}})
+  }});
   const d = await r.json();
-  if (d.ok) { document.getElementById('pl-url').value=''; loadTab('pipeline'); }
-}
+  if (d.ok) {{ document.getElementById('pl-url').value = ''; loadTab('pipeline'); }}
+}}
 
-// ── Scanner ──
-async function runScan() {
+async function removePipeline(url) {{
+  await fetch('/pipeline/remove', {{
+    method: 'POST',
+    headers: {{'Content-Type': 'application/json'}},
+    body: JSON.stringify({{url}})
+  }});
+  loadTab('pipeline');
+}}
+
+function evalFromPipeline(url) {{
+  showTab('evaluate');
+  setTimeout(() => {{
+    const el = document.getElementById('ev-url');
+    if (el) {{ el.value = url; }}
+  }}, 300);
+}}
+
+// ── Scanner ───────────────────────────────────────────────────────────────────
+async function runScan() {{
   const btn = document.getElementById('scan-btn');
   btn.disabled = true;
   const out = document.getElementById('scan-out');
-  out.textContent = '⏳ Running scanner…\n';
-  try {
-    const r = await fetch('/scanner/run', {method:'POST'});
+  out.textContent = 'Running scanner…\\n';
+  try {{
+    const r = await fetch('/scanner/run', {{method: 'POST'}});
     const d = await r.json();
     out.textContent = d.output || d.error || 'Done.';
-  } catch(e) { out.textContent = 'Error: '+e.message; }
+  }} catch(e) {{
+    out.textContent = 'Error: ' + e.message;
+  }}
   btn.disabled = false;
-}
+}}
 
-// ── Reports ──
-async function loadReport(file) {
-  document.getElementById('report-view').innerHTML = '<span class="spin"></span> Loading…';
+// ── Reports ───────────────────────────────────────────────────────────────────
+async function loadReport(file) {{
+  const view = document.getElementById('report-view');
+  if (!view) return;
+  view.innerHTML = '<span class="spin"></span> Loading…';
   const r = await fetch('/reports/read?file='+encodeURIComponent(file));
   const d = await r.json();
-  document.getElementById('report-view').innerHTML = d.html || '<p style="color:var(--red)">Not found</p>';
-}
+  view.innerHTML = d.html || '<p style="color:var(--red)">Not found</p>';
 
-// Tab input switching
-function switchInput(tab, id) {
-  ['url','text'].forEach(t => {
-    document.getElementById(tab+'-panel-'+t)?.classList.toggle('active', t===id);
-  });
-  document.querySelectorAll('#'+tab+'-tabs .tab').forEach((b,i) => b.classList.toggle('active', i===(id==='url'?0:1)));
-}
+  // Highlight active report in list
+  document.querySelectorAll('.report-list-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.file === file)
+  );
+}}
 
-// Start on dashboard
+// ── Input panel toggle ────────────────────────────────────────────────────────
+function switchInput(prefix, which) {{
+  ['url','text'].forEach(t => {{
+    const panel = document.getElementById(prefix+'-panel-'+t);
+    if (panel) panel.style.display = (t===which ? 'block' : 'none');
+  }});
+  document.querySelectorAll('#'+prefix+'-tabs .tab').forEach((b,i) =>
+    b.classList.toggle('active', i === (which==='url' ? 0 : 1))
+  );
+}}
+
+// ── Tracker filter ────────────────────────────────────────────────────────────
+function filterTracker() {{
+  const q   = (document.getElementById('tr-search')?.value || '').toLowerCase();
+  const st  = document.getElementById('tr-status')?.value || '';
+  document.querySelectorAll('#tracker-tbody tr').forEach(row => {{
+    const txt = row.textContent.toLowerCase();
+    const statusCell = row.querySelector('.tracker-status')?.textContent.trim() || '';
+    const matchQ  = !q  || txt.includes(q);
+    const matchSt = !st || statusCell === st;
+    row.style.display = (matchQ && matchSt) ? '' : 'none';
+  }});
+}}
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
 showTab('dashboard');
 </script>
 </body></html>"""
 
-# ── Tab renderers ─────────────────────────────────────────────────────────────
+# ── Routes: shell + health ────────────────────────────────────────────────────
+
+@app.route("/")
+def index():
+    if g := gate(): return g
+    return _shell()
+
+@app.route("/health")
+def health():
+    return jsonify(
+        ok=True,
+        hosted=HOSTED,
+        cv=(BASE / "cv.md").exists(),
+        api_key=bool(os.environ.get("ANTHROPIC_API_KEY")),
+    )
+
+# ── Tab: Dashboard ────────────────────────────────────────────────────────────
 
 @app.route("/tab/dashboard")
 def tab_dashboard():
     if g := gate(): return g
     s = tracker_stats()
+
+    if s["total"] == 0:
+        return """
+        <div class="welcome-card">
+          <div class="icon">🚀</div>
+          <h3>Welcome to Career-Ops!</h3>
+          <p style="margin-bottom:24px;line-height:1.7">No applications yet — start by evaluating a job description.<br>
+          Paste a job URL or description in the Evaluate tab to begin.</p>
+          <button class="btn btn-primary" onclick="showTab('evaluate')">⚡ Evaluate a JD</button>
+        </div>"""
+
     status_pills = ""
     for st, cnt in sorted(s["statuses"].items(), key=lambda x: -x[1]):
-        status_pills += f'<span class="pill pill-default" style="margin:2px">{st}: {cnt}</span> '
+        cls = {
+            "Evaluated": "pill-eval", "Applied": "pill-applied",
+            "Interview": "pill-interview", "Offer": "pill-offer",
+            "Rejected": "pill-rejected", "SKIP": "pill-skip",
+        }.get(st, "pill-default")
+        status_pills += f'<span class="pill {cls}" style="margin:3px">{st}: {cnt}</span> '
+
     recent_rows = ""
     for r in s["recent"]:
+        sc_val = 0.0
+        m = re.search(r"(\d+\.?\d*)/5", r["score"])
+        if m:
+            sc_val = float(m.group(1))
+        sc_cls = "score-high" if sc_val >= 4.0 else "score-mid" if sc_val >= 3.0 else "score-low"
+        st = r["status"]
+        pill_cls = {
+            "Evaluated": "pill-eval", "Applied": "pill-applied",
+            "Interview": "pill-interview", "Offer": "pill-offer",
+            "Rejected": "pill-rejected", "SKIP": "pill-skip",
+        }.get(st, "pill-default")
         recent_rows += f"""<tr>
-          <td style="color:var(--muted)">{r['num']}</td>
-          <td>{r['company']}</td>
+          <td style="color:var(--muted);font-size:.78rem">{r['num']}</td>
+          <td style="font-weight:500">{r['company']}</td>
           <td style="color:var(--muted);font-size:.8rem">{r['role'][:45]}</td>
-          <td><span class="pill {'pill-eval' if 'Eval' in r['status'] else 'pill-applied' if 'Applied' in r['status'] else 'pill-skip' if 'SKIP' in r['status'] else 'pill-default'}">{r['status']}</span></td>
-          <td style="color:var(--accent)">{r['score']}</td>
+          <td><span class="pill {pill_cls}">{st}</span></td>
+          <td class="{sc_cls}">{r['score']}</td>
         </tr>"""
+
     return f"""
     <div class="cards">
       <div class="card"><div class="num">{s['total']}</div><div class="label">Total Applications</div></div>
-      <div class="card"><div class="num">{s['avg_score']}</div><div class="label">Avg Score /5</div></div>
-      <div class="card"><div class="num">{s['statuses'].get('Evaluated',0)}</div><div class="label">Evaluated</div></div>
-      <div class="card"><div class="num">{s['statuses'].get('Applied',0)}</div><div class="label">Applied</div></div>
+      <div class="card card-green"><div class="num">{s['avg_score']}</div><div class="label">Avg Score /5</div></div>
+      <div class="card card-yellow"><div class="num">{s['evaluated']}</div><div class="label">Evaluated</div></div>
+      <div class="card card-green"><div class="num">{s['applied']}</div><div class="label">Applied</div></div>
     </div>
+
     <div class="input-card" style="margin-bottom:16px">
-      <div style="margin-bottom:12px;font-size:.85rem;color:var(--muted)">Status breakdown</div>
-      {status_pills}
+      <h3>Status Breakdown</h3>
+      <div style="display:flex;flex-wrap:wrap;gap:4px">{status_pills or '<span style="color:var(--muted);font-size:.85rem">No data yet</span>'}</div>
     </div>
+
     <div class="input-card">
-      <div style="margin-bottom:12px;font-size:.85rem;color:var(--muted)">Recent applications</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+        <h3 style="margin:0">Recent Applications</h3>
+        <button class="btn btn-ghost btn-sm" onclick="showTab('tracker')">View all →</button>
+      </div>
       <div class="tbl-wrap"><table>
         <thead><tr><th>#</th><th>Company</th><th>Role</th><th>Status</th><th>Score</th></tr></thead>
         <tbody>{recent_rows}</tbody>
       </table></div>
+    </div>
+
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="showTab('evaluate')">⚡ Evaluate a JD</button>
+      <button class="btn btn-ghost" onclick="showTab('tracker')">📊 Full Tracker</button>
+      <button class="btn btn-ghost" onclick="showTab('pipeline')">📥 Pipeline Inbox</button>
     </div>"""
 
+# ── Tab: Evaluate ─────────────────────────────────────────────────────────────
 
 @app.route("/tab/evaluate")
 def tab_evaluate():
     if g := gate(): return g
-    return """
+    has_key = bool(os.environ.get("ANTHROPIC_API_KEY"))
+    warn = ""
+    if not has_key:
+        warn = (
+            '<div class="info-banner" style="background:#422006;border-color:#92400e;color:#fcd34d">'
+            '<strong>API key missing</strong> — Set <code>ANTHROPIC_API_KEY</code> in '
+            + ("Render environment variables" if HOSTED else "your .env")
+            + ' to enable AI evaluation. Resume generation will still work.</div>'
+        )
+
+    return f"""{warn}
     <div class="input-card">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px">
-        <div style="font-weight:600">Job Description Input</div>
-        <select id="ev-mode" style="width:auto;padding:6px 10px;font-size:.8rem">
-          <option value="evaluate">Full Evaluation (A-F) + Resume</option>
-          <option value="evaluate_only">Evaluation only (no PDF)</option>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0">Job Description Input</h3>
+        <select id="ev-mode" style="width:auto;padding:7px 12px;font-size:.82rem">
+          <option value="pipeline">Full Pipeline (Eval + Resume)</option>
+          <option value="evaluate_only">Evaluate Only (no resume)</option>
+          <option value="resume_only">Resume Only (no evaluation)</option>
         </select>
       </div>
+
       <div class="tabs" id="evaluate-tabs">
         <button class="tab active" onclick="switchInput('ev','url')">🔗 Job URL</button>
         <button class="tab" onclick="switchInput('ev','text')">📋 Paste Text</button>
       </div>
-      <div id="ev-panel-url" class="active">
+
+      <div id="ev-panel-url">
         <label>Job posting URL</label>
         <input type="url" id="ev-url" placeholder="https://careers.company.com/jobs/...">
       </div>
       <div id="ev-panel-text" style="display:none">
         <label>Paste full job description</label>
-        <textarea id="ev-text" rows="8" placeholder="Paste the complete job description here..."></textarea>
+        <textarea id="ev-text" rows="8" placeholder="Paste the complete job description here…"></textarea>
       </div>
-      <button class="btn btn-primary" id="ev-btn" onclick="startEval()" style="margin-top:16px;width:100%;padding:14px">
-        ⚡ Run Full Pipeline
+
+      <button class="btn btn-primary" id="ev-btn" onclick="startEval()"
+        style="margin-top:16px;width:100%;padding:13px;justify-content:center;font-size:.95rem">
+        ⚡ Run Pipeline
       </button>
     </div>
+
     <div id="ev-output" style="display:none">
       <div class="input-card">
-        <div style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Live output</div>
+        <div class="steps">
+          <div class="step-item" id="step-fetch">1 Fetch JD</div>
+          <div class="step-item" id="step-eval">2 Evaluate</div>
+          <div class="step-item" id="step-resume">3 Resume</div>
+          <div class="step-item" id="step-done">4 Done</div>
+        </div>
+        <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Live output</div>
         <div class="stream-box" id="ev-stream"></div>
         <div class="dl-row" id="ev-downloads" style="display:none">
           <a class="dl-btn dl-pdf"  id="ev-dl-pdf"  download>⬇ Download PDF</a>
-          <a class="dl-btn dl-docx" id="ev-dl-docx" download>⬇ Download Word (.docx)</a>
+          <a class="dl-btn dl-docx" id="ev-dl-docx" download>⬇ Download DOCX</a>
         </div>
+        {"<p style='font-size:.78rem;color:var(--muted);margin-top:8px'>PDF generation requires local install. Download DOCX and open in Word.</p>" if HOSTED else ""}
       </div>
-    </div>
-    <style>
-    #ev-panel-url.active,#ev-panel-text.active{display:block}
-    #ev-panel-url:not(.active),#ev-panel-text:not(.active){display:none}
-    </style>"""
+    </div>"""
 
+# ── Tab: Resume ───────────────────────────────────────────────────────────────
 
 @app.route("/tab/resume")
 def tab_resume():
     if g := gate(): return g
-    return """
+    hosted_note = ""
+    if HOSTED:
+        hosted_note = (
+            '<div class="info-banner">'
+            '<strong>PDF on hosted version:</strong> PDF generation requires a local LibreOffice/Word install. '
+            'Download the DOCX file and open it in Microsoft Word to save as PDF.</div>'
+        )
+    return f"""{hosted_note}
     <div class="input-card">
-      <div style="font-weight:600;margin-bottom:16px">Generate Tailored Resume</div>
+      <h3>Generate Tailored Resume</h3>
       <div class="tabs" id="resume-tabs">
         <button class="tab active" onclick="switchInput('rb','url')">🔗 Job URL</button>
         <button class="tab" onclick="switchInput('rb','text')">📋 Paste Text</button>
       </div>
-      <div id="rb-panel-url" class="active">
+      <div id="rb-panel-url">
         <label>Job posting URL</label>
         <input type="url" id="rb-url" placeholder="https://careers.company.com/jobs/...">
       </div>
       <div id="rb-panel-text" style="display:none">
         <label>Paste full job description</label>
-        <textarea id="rb-text" rows="8" placeholder="Paste the complete job description here..."></textarea>
+        <textarea id="rb-text" rows="8" placeholder="Paste the complete job description here…"></textarea>
       </div>
-      <button class="btn btn-primary" id="rb-btn" onclick="buildResume()" style="margin-top:16px;width:100%;padding:14px">
+      <button class="btn btn-primary" id="rb-btn" onclick="buildResume()"
+        style="margin-top:16px;width:100%;padding:13px;justify-content:center">
         📄 Build Resume
       </button>
     </div>
-    <div id="rb-status" style="display:none;padding:12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;font-size:.9rem;margin-bottom:12px"></div>
+
+    <div id="rb-status" style="display:none;padding:12px 16px;background:var(--surface);
+      border:1px solid var(--border);border-radius:8px;font-size:.88rem;margin-bottom:12px"></div>
+
     <div class="dl-row" id="rb-downloads" style="display:none">
       <a class="dl-btn dl-pdf"  id="rb-dl-pdf"  download>⬇ Download PDF</a>
-      <a class="dl-btn dl-docx" id="rb-dl-docx" download>⬇ Download Word (.docx)</a>
-    </div>
-    <style>
-    #rb-panel-url.active,#rb-panel-text.active{display:block}
-    #rb-panel-url:not(.active),#rb-panel-text:not(.active){display:none}
-    </style>"""
+      <a class="dl-btn dl-docx" id="rb-dl-docx" download>⬇ Download DOCX</a>
+    </div>"""
 
+# ── Tab: Tracker ──────────────────────────────────────────────────────────────
 
 @app.route("/tab/tracker")
 def tab_tracker():
     if g := gate(): return g
     rows = parse_tracker()
+
+    status_options = '<option value="">All Statuses</option>'
+    for s in ["Evaluated", "Applied", "Interview", "Offer", "Rejected", "SKIP", "Discarded"]:
+        status_options += f'<option value="{s}">{s}</option>'
+
     trs = ""
     for r in rows:
-        sc = r['score']
-        score_color = "var(--green)" if "4" in sc[:2] or "5" in sc[:2] else "var(--yellow)" if "3" in sc[:2] else "var(--red)"
-        st = r['status']
-        pill_cls = 'pill-eval' if 'Eval' in st else 'pill-applied' if 'Applied' in st else 'pill-skip' if 'SKIP' in st else 'pill-default'
-        rpt = r['report']
-        rpt_file = re.search(r'\(([^)]+)\)', rpt)
-        rpt_link = f'<button class="btn btn-sm" onclick="loadTab(\'reports\');setTimeout(()=>loadReport(\'{rpt_file.group(1)}\'),400)" style="padding:3px 8px;font-size:.75rem">View</button>' if rpt_file else ''
+        sc_val = 0.0
+        m = re.search(r"(\d+\.?\d*)/5", r["score"])
+        if m:
+            sc_val = float(m.group(1))
+        sc_cls = "score-high" if sc_val >= 4.0 else "score-mid" if sc_val >= 3.0 else "score-low"
+        st = r["status"]
+        pill_cls = {
+            "Evaluated": "pill-eval", "Applied": "pill-applied",
+            "Interview": "pill-interview", "Offer": "pill-offer",
+            "Rejected": "pill-rejected", "SKIP": "pill-skip",
+        }.get(st, "pill-default")
+        rpt = r["report"]
+        rpt_match = re.search(r'\(([^)]+\.md)\)', rpt)
+        rpt_link = ""
+        if rpt_match:
+            rpt_file = rpt_match.group(1)
+            # strip leading reports/ if present
+            rpt_name = Path(rpt_file).name
+            rpt_link = (
+                f'<button class="btn btn-sm btn-ghost" '
+                f'onclick="showTab(\'reports\');setTimeout(()=>loadReport(\'{rpt_name}\'),400)">'
+                f'View</button>'
+            )
         trs += f"""<tr>
-          <td style="color:var(--muted)">{r['num']}</td>
-          <td style="font-size:.8rem;color:var(--muted)">{r['date']}</td>
+          <td style="color:var(--muted);font-size:.78rem">{r['num']}</td>
+          <td style="font-size:.78rem;color:var(--muted)">{r['date']}</td>
           <td style="font-weight:500">{r['company']}</td>
-          <td style="font-size:.8rem;color:var(--muted)">{r['role'][:40]}</td>
-          <td><span class="pill {pill_cls}">{st}</span></td>
-          <td style="color:{score_color};font-weight:600">{sc}</td>
+          <td style="color:var(--muted);font-size:.8rem">{r['role'][:42]}</td>
+          <td><span class="pill {pill_cls} tracker-status">{st}</span></td>
+          <td class="{sc_cls}">{r['score']}</td>
           <td>{rpt_link}</td>
         </tr>"""
+
+    empty = '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:48px">No applications yet</td></tr>'
     return f"""
+    <div class="filter-bar">
+      <input type="text" id="tr-search" placeholder="Search company or role…" oninput="filterTracker()">
+      <select id="tr-status" onchange="filterTracker()">{status_options}</select>
+    </div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>#</th><th>Date</th><th>Company</th><th>Role</th><th>Status</th><th>Score</th><th></th></tr></thead>
-      <tbody>{trs if trs else '<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:40px">No applications yet</td></tr>'}</tbody>
+      <tbody id="tracker-tbody">{trs if trs else empty}</tbody>
     </table></div>"""
 
+# ── Tab: Reports ──────────────────────────────────────────────────────────────
 
 @app.route("/tab/reports")
 def tab_reports():
@@ -535,159 +977,236 @@ def tab_reports():
     reports = list_reports()
     btns = ""
     for rep in reports:
-        btns += f'<button onclick="loadReport(\'{rep["file"]}\')" style="display:block;width:100%;text-align:left;padding:10px 14px;background:none;border:none;border-bottom:1px solid var(--border);color:var(--muted);cursor:pointer;font-size:.82rem;font-family:inherit" onmouseover="this.style.background=\'#ffffff08\'" onmouseout="this.style.background=\'none\'">{rep["name"]}</button>'
-    return f"""
-    <div style="display:grid;grid-template-columns:280px 1fr;gap:16px;height:calc(100vh - 130px)">
-      <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow-y:auto">
-        <div style="padding:12px 14px;font-size:.8rem;color:var(--muted);border-bottom:1px solid var(--border)">
-          {len(reports)} reports
-        </div>
-        {btns if btns else '<p style="padding:20px;color:var(--muted);font-size:.85rem">No reports yet</p>'}
-      </div>
-      <div>
-        <div class="report-body" id="report-view" style="height:100%">
-          <p style="color:var(--muted)">← Select a report to read</p>
-        </div>
-      </div>
-    </div>"""
+        date_display = f'<span style="color:var(--muted);font-size:.72rem;display:block">{rep["date"]}</span>' if rep["date"] else ""
+        btns += (
+            f'<button class="report-list-btn" data-file="{rep["file"]}" onclick="loadReport(\'{rep["file"]}\')" '
+            f'style="display:block;width:100%;text-align:left;padding:10px 14px;background:none;'
+            f'border:none;border-bottom:1px solid var(--border);color:var(--muted);cursor:pointer;'
+            f'font-size:.79rem;font-family:inherit;transition:background .15s;line-height:1.5" '
+            f'onmouseover="this.style.background=\'#ffffff08\'" onmouseout="this.style.background=\'none\'">'
+            f'{rep["name"]}{date_display}</button>'
+        )
 
+    return f"""
+    <div style="display:grid;grid-template-columns:270px 1fr;gap:16px;height:calc(100vh - 130px)">
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow-y:auto;display:flex;flex-direction:column">
+        <div style="padding:10px 14px;font-size:.78rem;color:var(--muted);border-bottom:1px solid var(--border);flex-shrink:0">
+          {len(reports)} report{"s" if len(reports) != 1 else ""}
+        </div>
+        <div style="flex:1;overflow-y:auto">
+          {btns if btns else '<p style="padding:20px;color:var(--muted);font-size:.85rem">No reports yet</p>'}
+        </div>
+      </div>
+      <div class="report-body" id="report-view" style="height:100%">
+        <p style="color:var(--muted)">← Select a report to read</p>
+      </div>
+    </div>
+    <style>
+    .report-list-btn.active {{ background: #1e3a5f !important; color: #93c5fd !important; }}
+    </style>"""
+
+# ── Tab: Pipeline ─────────────────────────────────────────────────────────────
 
 @app.route("/tab/pipeline")
 def tab_pipeline():
     if g := gate(): return g
     urls = parse_pipeline()
+
     rows = ""
     for u in urls:
+        display_url = u["url"][:80] + ("…" if len(u["url"]) > 80 else "")
+        safe_url = u["url"].replace("'", "\\'")
         rows += f"""<tr>
-          <td style="font-size:.8rem;color:#60a5fa;word-break:break-all">{u['url']}</td>
+          <td style="font-size:.78rem;color:#60a5fa;word-break:break-all" title="{u['url']}">{display_url}</td>
           <td style="color:var(--muted);font-size:.8rem">{u['company']}</td>
           <td style="color:var(--muted);font-size:.8rem">{u['title']}</td>
-          <td><button class="btn btn-sm btn-primary" onclick="evalFromPipeline('{u['url']}')">Evaluate</button></td>
+          <td style="white-space:nowrap">
+            <button class="btn btn-sm btn-primary" onclick="evalFromPipeline('{safe_url}')" style="margin-right:6px">Evaluate</button>
+            <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">Remove</button>
+          </td>
         </tr>"""
+
+    empty = (
+        '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:48px;line-height:1.8">'
+        'Pipeline is empty.<br><span style="font-size:.82rem">Add job URLs above or use the '
+        '<strong>Evaluate</strong> tab to process them directly.</span></td></tr>'
+    )
     return f"""
     <div class="input-card" style="margin-bottom:16px">
       <label>Add job URL to pipeline</label>
       <div style="display:flex;gap:8px">
-        <input type="url" id="pl-url" placeholder="https://careers.company.com/jobs/...">
-        <button class="btn btn-primary" onclick="addPipeline()" style="white-space:nowrap">Add URL</button>
+        <input type="url" id="pl-url" placeholder="https://careers.company.com/jobs/..."
+          onkeydown="if(event.key==='Enter')addPipeline()">
+        <button class="btn btn-primary" onclick="addPipeline()" style="white-space:nowrap">+ Add URL</button>
       </div>
     </div>
     <div class="tbl-wrap"><table>
       <thead><tr><th>URL</th><th>Company</th><th>Title</th><th></th></tr></thead>
-      <tbody>{rows if rows else '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:40px">Pipeline is empty — add job URLs above</td></tr>'}</tbody>
-    </table></div>
-    <script>
-    function evalFromPipeline(url) {{
-      document.getElementById('ev-url') && (document.getElementById('ev-url').value = url);
-      showTab('evaluate');
-      setTimeout(startEval, 300);
-    }}
-    </script>"""
+      <tbody>{rows if rows else empty}</tbody>
+    </table></div>"""
 
+# ── Tab: Scanner ──────────────────────────────────────────────────────────────
 
 @app.route("/tab/scanner")
 def tab_scanner():
     if g := gate(): return g
-    return """
+    count = portal_count()
+
+    if HOSTED:
+        return f"""
+        <div class="info-banner">
+          <strong>Scanner requires Node.js and runs locally.</strong><br>
+          On this hosted version, Node.js is not available. Use the
+          <strong>Pipeline</strong> tab to manually add job URLs, or run the scanner locally with
+          <code>node scan.mjs</code> and copy discovered URLs here.
+        </div>
+        <div class="input-card">
+          <h3>Pre-configured Portals</h3>
+          <p style="font-size:.85rem;color:var(--muted);margin-bottom:12px">
+            {count} companies configured (Greenhouse, Ashby, Lever). Edit <code>portals.yml</code> to customize.
+          </p>
+          <button class="btn btn-primary" disabled style="cursor:not-allowed;opacity:.5">
+            🔍 Scanner (local only)
+          </button>
+        </div>"""
+
+    return f"""
     <div class="input-card" style="margin-bottom:16px">
-      <div style="font-weight:600;margin-bottom:8px">Portal Scanner</div>
-      <p style="font-size:.85rem;color:var(--muted);margin-bottom:16px;line-height:1.6">
-        Scans 45+ configured companies (Greenhouse, Ashby, Lever) for new openings
+      <h3>Portal Scanner</h3>
+      <p style="font-size:.85rem;color:var(--muted);margin-bottom:16px;line-height:1.7">
+        Scans <strong>{count} configured companies</strong> (Greenhouse, Ashby, Lever) for new openings
         matching your target roles. New jobs are added to the Pipeline inbox.
-        <br><br>
-        <span style="color:var(--yellow)">⚠ Playwright required — works when running locally on your machine.</span>
       </p>
       <button class="btn btn-primary" id="scan-btn" onclick="runScan()">🔍 Run Scanner Now</button>
     </div>
     <div class="input-card">
-      <div style="font-size:.8rem;color:var(--muted);margin-bottom:8px">Output</div>
+      <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Output</div>
       <div class="stream-box" id="scan-out" style="min-height:120px">Click "Run Scanner" to start…</div>
     </div>"""
 
-# ── Streaming evaluate ────────────────────────────────────────────────────────
+# ── SSE: Evaluate ─────────────────────────────────────────────────────────────
 
 @app.route("/stream/evaluate")
 def stream_evaluate():
     if pin_required():
-        return Response("data: {\"type\":\"error\",\"msg\":\"Not authorised\"}\n\n", mimetype="text/event-stream")
+        return Response(
+            'data: {"type":"error","msg":"Not authorised"}\n\n',
+            mimetype="text/event-stream"
+        )
 
-    url      = request.args.get("url", "").strip()
-    text     = request.args.get("text", "").strip()
-    mode     = request.args.get("mode", "evaluate")
-    api_key  = os.environ.get("ANTHROPIC_API_KEY", "")
+    url     = request.args.get("url", "").strip()
+    text    = request.args.get("text", "").strip()
+    mode    = request.args.get("mode", "pipeline")
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
 
     def _sse(payload):
         return "data: " + json.dumps(payload) + "\n\n"
 
     def generate():
         try:
-            # 1. Get JD text
             jd = text
+
+            # Step 1: Fetch JD
+            yield _sse({"type": "step", "step": "fetch", "done": False})
             if url and not jd:
                 yield _sse({"type": "chunk", "text": "Fetching job description…\n"})
+                # Lazy import
+                from tailor import scrape_jd
                 jd = scrape_jd(url)
                 if not jd:
                     yield _sse({"type": "error", "msg": "Could not scrape URL — try pasting the text instead"})
                     return
+                yield _sse({"type": "chunk", "text": f"Fetched {len(jd)} characters.\n\n"})
+            yield _sse({"type": "step", "step": "fetch", "done": True})
 
-            # 2. Evaluate via Claude API
-            if api_key:
-                import anthropic as ac
-                cv        = read_file("cv.md")
-                shared    = read_file("modes/_shared.md")
-                oferta    = read_file("modes/oferta.md")
-                profile   = read_file("modes/_profile.md")
+            # Step 2: Evaluate
+            if mode != "resume_only":
+                yield _sse({"type": "step", "step": "eval", "done": False})
+                if api_key:
+                    import anthropic as ac
+                    cv       = read_file("cv.md")
+                    shared   = read_file("modes/_shared.md")
+                    oferta   = read_file("modes/oferta.md")
+                    profile  = read_file("modes/_profile.md")
 
-                system = (
-                    "You are a career advisor evaluating job fit for Prapanch (Punch) Kokkalemada.\n\n"
-                    + shared + "\n\n" + profile
-                    + "\n\nCandidate CV:\n" + cv
-                    + "\n\nEvaluation instructions:\n" + oferta
-                )
-                user_msg = "Evaluate this job posting and provide the full A-G evaluation in English:\n\n" + jd
+                    system_prompt = (
+                        "You are a career advisor evaluating job fit for Prapanch (Punch) Kokkalemada.\n\n"
+                        + shared + "\n\n" + profile
+                        + "\n\nCandidate CV:\n" + cv
+                        + "\n\nEvaluation instructions:\n" + oferta
+                    )
+                    user_msg = (
+                        "Evaluate this job posting and provide the full A-G evaluation in English:\n\n"
+                        + (jd or "(no JD provided)")
+                    )
 
-                client = ac.Anthropic(api_key=api_key)
-                with client.messages.stream(
-                    model="claude-haiku-4-5-20251001",
-                    max_tokens=4096,
-                    system=system,
-                    messages=[{"role": "user", "content": user_msg}]
-                ) as stream:
-                    for chunk in stream.text_stream:
-                        yield _sse({"type": "chunk", "text": chunk})
-            else:
-                yield _sse({"type": "chunk", "text": "No ANTHROPIC_API_KEY set — skipping evaluation, generating resume only…\n"})
+                    client = ac.Anthropic(api_key=api_key)
+                    with client.messages.stream(
+                        model="claude-haiku-4-5-20251001",
+                        max_tokens=4096,
+                        system=system_prompt,
+                        messages=[{"role": "user", "content": user_msg}],
+                    ) as stream:
+                        for chunk in stream.text_stream:
+                            yield _sse({"type": "chunk", "text": chunk})
+                else:
+                    yield _sse({"type": "chunk", "text": "No ANTHROPIC_API_KEY set — skipping evaluation.\n"})
+                yield _sse({"type": "step", "step": "eval", "done": True})
 
-            # 3. Generate resume (unless evaluate_only)
-            if mode != "evaluate_only":
+            # Step 3: Generate resume
+            if mode not in ("evaluate_only",):
+                yield _sse({"type": "step", "step": "resume", "done": False})
                 yield _sse({"type": "chunk", "text": "\n\n---\nGenerating tailored resume…\n"})
-                content   = tailor_for_jd(url=url, jd_text=jd)
-                slug      = re.sub(r"[^a-z0-9]+", "-", (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
-                date_str  = datetime.now().strftime("%Y-%m-%d")
-                docx_path = str(OUTPUT_DIR / ("resume-" + slug + "-" + date_str + ".docx"))
-                hosted    = os.environ.get("RENDER") is not None
-                pdf_path  = build_resume(content, docx_path=docx_path, pdf=not hosted)
-                pdf_name  = Path(pdf_path).name if pdf_path else None
-                yield _sse({"type": "pdf", "pdf": pdf_name, "docx": Path(docx_path).name})
+                # Lazy imports
+                from tailor import tailor_for_jd
+                from resume_builder import build_resume
 
+                content  = tailor_for_jd(url=url, jd_text=jd)
+                slug     = re.sub(r"[^a-z0-9]+", "-",
+                                  (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
+                date_str = datetime.now().strftime("%Y-%m-%d")
+                docx_path = str(OUTPUT_DIR / f"resume-{slug}-{date_str}.docx")
+                build_resume(content, docx_path=docx_path, pdf=not HOSTED)
+                pdf_name  = Path(docx_path.replace(".docx", ".pdf")).name if not HOSTED else None
+                docx_name = Path(docx_path).name
+                yield _sse({"type": "chunk", "text": f"Resume saved: {docx_name}\n"})
+                yield _sse({"type": "resume", "docx": docx_name, "pdf": pdf_name})
+                yield _sse({"type": "step", "step": "resume", "done": True})
+
+            yield _sse({"type": "step", "step": "done", "done": True})
             yield _sse({"type": "done"})
 
-        except Exception as e:
-            import traceback; traceback.print_exc()
-            yield _sse({"type": "error", "msg": str(e)})
+        except Exception as exc:
+            import traceback
+            traceback.print_exc()
+            yield _sse({"type": "error", "msg": str(exc)})
 
-    return Response(stream_with_context(generate()), mimetype="text/event-stream",
-                    headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
+    )
 
-# ── Resume only ───────────────────────────────────────────────────────────────
+# ── POST: generate resume (resume-builder tab) ────────────────────────────────
 
 @app.route("/generate", methods=["POST"])
-def generate():
-    if pin_required(): return jsonify(error="Not authorised"), 403
-    data     = request.get_json(force=True)
-    url      = data.get("url", "").strip()
-    jd_text  = data.get("jd_text", "").strip()
+def generate_resume():
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+
+    data    = request.get_json(force=True)
+    url     = data.get("url", "").strip()
+    jd_text = data.get("jd_text", "").strip()
+
     try:
+        # Lazy imports
+        from tailor import scrape_jd, tailor_for_jd
+        from resume_builder import build_resume
+
         if url and not jd_text:
             jd_text = scrape_jd(url)
             if not jd_text:
@@ -695,101 +1214,121 @@ def generate():
         if not jd_text:
             return jsonify(error="No job description provided."), 400
 
-        content  = tailor_for_jd(url=url, jd_text=jd_text)
-        slug     = re.sub(r"[^a-z0-9]+", "-", (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
-        date_str = datetime.now().strftime("%Y-%m-%d")
+        content   = tailor_for_jd(url=url, jd_text=jd_text)
+        slug      = re.sub(r"[^a-z0-9]+", "-",
+                           (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
+        date_str  = datetime.now().strftime("%Y-%m-%d")
         docx_path = str(OUTPUT_DIR / f"resume-{slug}-{date_str}.docx")
-        # PDF requires LibreOffice — skip on hosted deployments (DOCX only)
-        hosted = os.environ.get("RENDER") is not None
-        pdf_path  = build_resume(content, docx_path=docx_path, pdf=not hosted)
+        build_resume(content, docx_path=docx_path, pdf=not HOSTED)
+        pdf_name  = Path(docx_path.replace(".docx", ".pdf")).name if not HOSTED else None
 
-        # Try to guess company from JD
+        # Best-effort company name from JD
         company = "the company"
-        m = re.search(r'(?:at|join)\s+([A-Z][A-Za-z &]{2,30}?)[\s,–\-]', jd_text[:600])
-        if m: company = m.group(1).strip()
+        m = re.search(r"(?:at|join)\s+([A-Z][A-Za-z &]{2,30}?)[\s,\u2013\-]", jd_text[:600])
+        if m:
+            company = m.group(1).strip()
         if url:
-            slug2 = url.rstrip("/").split("/")[-1].replace("-"," ").title()
-            if slug2: company = slug2[:40]
+            slug2 = url.rstrip("/").split("/")[-1].replace("-", " ").title()
+            if slug2:
+                company = slug2[:40]
 
-        pdf_name = Path(pdf_path).name if pdf_path else None
-        return jsonify(pdf_file=pdf_name, docx_file=Path(docx_path).name, company=company, role="")
-    except Exception as e:
-        import traceback; traceback.print_exc()
-        return jsonify(error=str(e)), 500
+        docx_name = Path(docx_path).name
+        return jsonify(pdf_file=pdf_name, docx_file=docx_name, company=company, role="")
 
-# ── Pipeline add ──────────────────────────────────────────────────────────────
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        return jsonify(error=str(exc)), 500
+
+# ── POST: pipeline add ────────────────────────────────────────────────────────
 
 @app.route("/pipeline/add", methods=["POST"])
 def pipeline_add():
-    if pin_required(): return jsonify(error="Not authorised"), 403
-    url = request.get_json(force=True).get("url","").strip()
-    if not url: return jsonify(ok=False, error="No URL")
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    url = request.get_json(force=True).get("url", "").strip()
+    if not url:
+        return jsonify(ok=False, error="No URL")
     p = BASE / "data" / "pipeline.md"
     content = p.read_text(encoding="utf-8") if p.exists() else "# Pipeline — Pending URLs\n\n"
     content += f"- [ ] {url}\n"
     p.write_text(content, encoding="utf-8")
     return jsonify(ok=True)
 
-# ── Reports read ──────────────────────────────────────────────────────────────
+# ── POST: pipeline remove ─────────────────────────────────────────────────────
+
+@app.route("/pipeline/remove", methods=["POST"])
+def pipeline_remove():
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    url_to_remove = request.get_json(force=True).get("url", "").strip()
+    p = BASE / "data" / "pipeline.md"
+    if p.exists() and url_to_remove:
+        lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines = [ln for ln in lines if url_to_remove not in ln]
+        p.write_text("".join(lines), encoding="utf-8")
+    return jsonify(ok=True)
+
+# ── GET: reports read ─────────────────────────────────────────────────────────
 
 @app.route("/reports/read")
 def reports_read():
-    if pin_required(): return jsonify(error="Not authorised"), 403
-    file = request.args.get("file","")
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    file = request.args.get("file", "")
     p = BASE / "reports" / Path(file).name
-    if not p.exists(): return jsonify(html="<p>Not found</p>")
-    md = p.read_text(encoding="utf-8")
-    # Very basic markdown → HTML
-    html = md
-    html = re.sub(r'^# (.+)$',   r'<h1>\1</h1>', html, flags=re.M)
-    html = re.sub(r'^## (.+)$',  r'<h2>\1</h2>', html, flags=re.M)
-    html = re.sub(r'^### (.+)$', r'<h3>\1</h3>', html, flags=re.M)
-    html = re.sub(r'\*\*(.+?)\*\*', r'<strong>\1</strong>', html)
-    html = re.sub(r'\*(.+?)\*',     r'<em>\1</em>', html)
-    html = re.sub(r'`(.+?)`',       r'<code>\1</code>', html)
-    html = re.sub(r'\n\n', '<br><br>', html)
-    return jsonify(html=f'<div class="report-body">{html}</div>')
+    if not p.exists():
+        return jsonify(html="<p style='color:var(--red)'>Report not found.</p>")
+    md   = p.read_text(encoding="utf-8")
+    html = render_markdown(md)
+    return jsonify(html=html)
 
-# ── Scanner run ───────────────────────────────────────────────────────────────
+# ── POST: scanner run ─────────────────────────────────────────────────────────
 
 @app.route("/scanner/run", methods=["POST"])
 def scanner_run():
-    if pin_required(): return jsonify(error="Not authorised"), 403
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    if HOSTED:
+        return jsonify(output="Scanner is not available on the hosted version. Run locally with: node scan.mjs")
     try:
-        r = subprocess.run(
-            ["node", "scan.mjs"], cwd=str(BASE),
-            capture_output=True, text=True, timeout=120
+        result = subprocess.run(
+            ["node", "scan.mjs"],
+            cwd=str(BASE),
+            capture_output=True,
+            text=True,
+            timeout=120,
         )
-        return jsonify(output=(r.stdout or "") + (r.stderr or ""))
+        out = (result.stdout or "") + (result.stderr or "")
+        return jsonify(output=out.strip() or "Scan complete.")
+    except FileNotFoundError:
+        return jsonify(output="Node.js not found. Install Node.js to use the scanner.")
     except subprocess.TimeoutExpired:
         return jsonify(output="Scan timed out after 2 minutes.")
-    except Exception as e:
-        return jsonify(error=str(e))
+    except Exception as exc:
+        return jsonify(error=str(exc))
 
-# ── Download ──────────────────────────────────────────────────────────────────
+# ── GET: download ─────────────────────────────────────────────────────────────
 
 @app.route("/download")
 def download():
-    if pin_required(): return redirect("/pin")
-    filename = request.args.get("file","")
+    if pin_required():
+        return redirect("/pin")
+    filename = request.args.get("file", "")
     filepath = OUTPUT_DIR / Path(filename).name
-    if not filepath.exists(): return "File not found", 404
+    if not filepath.exists():
+        return "File not found", 404
     return send_file(str(filepath), as_attachment=True)
-
-# ── Root ──────────────────────────────────────────────────────────────────────
-
-@app.route("/")
-def index():
-    if g := gate(): return g
-    return render_template_string(SHELL)
 
 # ── Launch ────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
-    port  = int(os.environ.get("PORT", 5050))
-    local = os.environ.get("RENDER") is None
-    if local:
-        url = f"http://localhost:{port}"
-        threading.Timer(1.5, lambda: webbrowser.open(url)).start()
-        print(f"\n  Career-Ops Web -> {url}\n  Press Ctrl+C to stop.\n")
-    app.run(host="0.0.0.0", port=port, debug=False)
+    port = int(os.environ.get("PORT", 5050))
+    if not RENDER:
+        pin_display = APP_PIN if APP_PIN else "(none — open access)"
+        print(f"\n  Career-Ops Web App")
+        print(f"  URL : http://localhost:{port}")
+        print(f"  PIN : {pin_display}")
+        print(f"  Press Ctrl+C to stop\n")
+        threading.Timer(1.5, lambda: webbrowser.open(f"http://localhost:{port}")).start()
+    app.run(host="0.0.0.0", port=port, debug=False, threaded=True)
