@@ -700,7 +700,9 @@ def generate():
         slug     = re.sub(r"[^a-z0-9]+", "-", (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
         date_str = datetime.now().strftime("%Y-%m-%d")
         docx_path = str(OUTPUT_DIR / f"resume-{slug}-{date_str}.docx")
-        pdf_path  = build_resume(content, docx_path=docx_path, pdf=True)
+        # PDF requires LibreOffice — skip on hosted deployments (DOCX only)
+        hosted = os.environ.get("RENDER") is not None
+        pdf_path  = build_resume(content, docx_path=docx_path, pdf=not hosted)
 
         # Try to guess company from JD
         company = "the company"
@@ -710,7 +712,8 @@ def generate():
             slug2 = url.rstrip("/").split("/")[-1].replace("-"," ").title()
             if slug2: company = slug2[:40]
 
-        return jsonify(pdf_file=Path(pdf_path).name, docx_file=Path(docx_path).name, company=company, role="")
+        pdf_name = Path(pdf_path).name if pdf_path else None
+        return jsonify(pdf_file=pdf_name, docx_file=Path(docx_path).name, company=company, role="")
     except Exception as e:
         import traceback; traceback.print_exc()
         return jsonify(error=str(e)), 500
