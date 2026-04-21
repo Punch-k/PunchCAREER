@@ -1051,38 +1051,117 @@ def tab_pipeline():
 def tab_scanner():
     if g := gate(): return g
     count = portal_count()
-
-    if HOSTED:
-        return f"""
-        <div class="info-banner">
-          <strong>Scanner requires Node.js and runs locally.</strong><br>
-          On this hosted version, Node.js is not available. Use the
-          <strong>Pipeline</strong> tab to manually add job URLs, or run the scanner locally with
-          <code>node scan.mjs</code> and copy discovered URLs here.
-        </div>
-        <div class="input-card">
-          <h3>Pre-configured Portals</h3>
-          <p style="font-size:.85rem;color:var(--muted);margin-bottom:12px">
-            {count} companies configured (Greenhouse, Ashby, Lever). Edit <code>portals.yml</code> to customize.
-          </p>
-          <button class="btn btn-primary" disabled style="cursor:not-allowed;opacity:.5">
-            🔍 Scanner (local only)
-          </button>
-        </div>"""
-
-    return f"""
+    has_portals = (BASE / "portals.yml").exists()
+    portals_note = "" if has_portals else (
+        '<div class="info-banner" style="background:#422006;border-color:#92400e;color:#fcd34d">'
+        '<strong>portals.yml not found</strong> — copy <code>templates/portals.example.yml</code> to '
+        '<code>portals.yml</code> to configure which companies to scan.</div>'
+    )
+    return f"""{portals_note}
     <div class="input-card" style="margin-bottom:16px">
       <h3>Portal Scanner</h3>
-      <p style="font-size:.85rem;color:var(--muted);margin-bottom:16px;line-height:1.7">
-        Scans <strong>{count} configured companies</strong> (Greenhouse, Ashby, Lever) for new openings
-        matching your target roles. New jobs are added to the Pipeline inbox.
+      <p style="font-size:.85rem;color:var(--muted);margin-bottom:4px;line-height:1.7">
+        Scans <strong>{count} configured companies</strong> via Greenhouse, Ashby, and Lever APIs.
+        Matches roles against your title filter in <code>portals.yml</code>.
+        Found jobs are added to Pipeline automatically.
       </p>
-      <button class="btn btn-primary" id="scan-btn" onclick="runScan()">🔍 Run Scanner Now</button>
+      <p style="font-size:.78rem;color:var(--muted);margin-bottom:16px">
+        API-based scanner — works everywhere including this hosted version. No Playwright required.
+      </p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+        <button class="btn btn-primary" id="scan-btn" onclick="startScan()">🔍 Scan Now</button>
+        <span id="scan-status" style="font-size:.82rem;color:var(--muted)"></span>
+      </div>
     </div>
+
+    <div class="input-card" id="scan-results-card" style="display:none">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+        <h3 style="margin:0">Results <span id="scan-found-count" style="color:var(--accent)"></span></h3>
+        <button class="btn btn-sm btn-green" id="scan-add-all" onclick="addAllToPipeline()" style="display:none">
+          + Add all to Pipeline
+        </button>
+      </div>
+      <div id="scan-results-list"></div>
+    </div>
+
     <div class="input-card">
-      <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Output</div>
-      <div class="stream-box" id="scan-out" style="min-height:120px">Click "Run Scanner" to start…</div>
-    </div>"""
+      <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Log</div>
+      <div class="stream-box" id="scan-log" style="min-height:100px;max-height:300px">
+        Ready. Click "Scan Now" to start…
+      </div>
+    </div>
+
+    <script>
+    let _scanJobs = [];
+
+    function startScan() {{
+      const btn = document.getElementById('scan-btn');
+      btn.disabled = true;
+      document.getElementById('scan-status').textContent = 'Scanning…';
+      document.getElementById('scan-results-card').style.display = 'none';
+      document.getElementById('scan-add-all').style.display = 'none';
+      document.getElementById('scan-found-count').textContent = '';
+      document.getElementById('scan-results-list').innerHTML = '';
+      const log = document.getElementById('scan-log');
+      log.textContent = 'Starting scan…\\n';
+      _scanJobs = [];
+
+      const es = new EventSource('/stream/scan');
+      es.onmessage = e => {{
+        const d = JSON.parse(e.data);
+        if (d.type === 'start') {{
+          log.textContent += 'Scanning ' + d.total + ' companies (' + d.skipped + ' websearch-only skipped)\\n';
+        }} else if (d.type === 'progress') {{
+          log.textContent += '  → ' + d.company + ' [' + d.method + ']\\n';
+          log.scrollTop = log.scrollHeight;
+        }} else if (d.type === 'found') {{
+          _scanJobs.push(d);
+          const list = document.getElementById('scan-results-list');
+          const safeUrl = d.url.replace(/'/g, "\\\\'");
+          list.innerHTML += '<div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">'
+            + '<div><div style="font-weight:500;font-size:.88rem">' + d.title + '</div>'
+            + '<div style="font-size:.77rem;color:var(--muted);margin-top:2px">' + d.company + ' · ' + (d.location||'Remote') + ' · <span style="color:#a78bfa">' + d.source + '</span></div></div>'
+            + '<div style="display:flex;gap:6px;flex-shrink:0">'
+            + '<a href="' + d.url + '" target="_blank" class="btn btn-sm btn-ghost" style="text-decoration:none">View</a>'
+            + '<button class="btn btn-sm btn-green" onclick="addJobToPipeline(\\'' + safeUrl + '\\')">+ Pipeline</button>'
+            + '</div></div>';
+          document.getElementById('scan-results-card').style.display = 'block';
+          document.getElementById('scan-found-count').textContent = '(' + _scanJobs.length + ' found)';
+          document.getElementById('scan-add-all').style.display = _scanJobs.length > 1 ? 'inline-block' : 'none';
+        }} else if (d.type === 'done') {{
+          log.textContent += '    ' + d.company + ': ' + d.found + ' match' + (d.found===1?'':'es') + '\\n';
+        }} else if (d.type === 'error') {{
+          log.textContent += '  ✗ ' + d.company + ': ' + d.msg + '\\n';
+        }} else if (d.type === 'summary') {{
+          log.textContent += '\\nDone. ' + d.total_found + ' job' + (d.total_found===1?'':'s') + ' found across ' + d.companies_scanned + ' companies.\\n';
+          document.getElementById('scan-status').textContent = d.total_found + ' jobs found';
+          btn.disabled = false;
+          es.close();
+          log.scrollTop = log.scrollHeight;
+        }}
+      }};
+      es.onerror = () => {{
+        log.textContent += '\\n[Connection closed]\\n';
+        btn.disabled = false;
+        document.getElementById('scan-status').textContent = '';
+        es.close();
+      }};
+    }}
+
+    async function addJobToPipeline(url) {{
+      const r = await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url}})}});
+      const d = await r.json();
+      if (d.ok) alert('Added to pipeline: ' + url.slice(0,60));
+    }}
+
+    async function addAllToPipeline() {{
+      for (const job of _scanJobs) {{
+        await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url:job.url}})}});
+      }}
+      alert(_scanJobs.length + ' jobs added to pipeline.');
+      showTab('pipeline');
+    }}
+    </script>"""
 
 # ── SSE: Evaluate ─────────────────────────────────────────────────────────────
 
@@ -1283,26 +1362,61 @@ def reports_read():
     html = render_markdown(md)
     return jsonify(html=html)
 
-# ── POST: scanner run ─────────────────────────────────────────────────────────
+# ── SSE: Scanner ──────────────────────────────────────────────────────────────
+
+@app.route("/stream/scan")
+def stream_scan():
+    if pin_required():
+        return Response(
+            'data: {"type":"error","msg":"Not authorised"}\n\n',
+            mimetype="text/event-stream"
+        )
+
+    portals_path = str(BASE / "portals.yml")
+
+    def _sse(payload):
+        return "data: " + json.dumps(payload) + "\n\n"
+
+    def generate():
+        try:
+            from py_scanner import scan_all
+            for event in scan_all(portals_path):
+                yield _sse(event)
+                # Also add found jobs to pipeline automatically
+                if event.get("type") == "found" and event.get("url"):
+                    try:
+                        p = BASE / "data" / "pipeline.md"
+                        existing = p.read_text(encoding="utf-8") if p.exists() else "# Pipeline — Pending URLs\n\n"
+                        if event["url"] not in existing:
+                            p.write_text(existing + f"- [ ] {event['url']}\n", encoding="utf-8")
+                    except Exception:
+                        pass
+        except Exception as exc:
+            yield _sse({"type": "error", "company": "scanner", "msg": str(exc)})
+            yield _sse({"type": "summary", "total_found": 0, "companies_scanned": 0})
+
+    return Response(
+        stream_with_context(generate()),
+        mimetype="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )
+
+# ── POST: scanner run (legacy node endpoint, local only) ──────────────────────
 
 @app.route("/scanner/run", methods=["POST"])
 def scanner_run():
     if pin_required():
         return jsonify(error="Not authorised"), 403
-    if HOSTED:
-        return jsonify(output="Scanner is not available on the hosted version. Run locally with: node scan.mjs")
     try:
         result = subprocess.run(
             ["node", "scan.mjs"],
             cwd=str(BASE),
-            capture_output=True,
-            text=True,
-            timeout=120,
+            capture_output=True, text=True, timeout=120,
         )
         out = (result.stdout or "") + (result.stderr or "")
         return jsonify(output=out.strip() or "Scan complete.")
     except FileNotFoundError:
-        return jsonify(output="Node.js not found. Install Node.js to use the scanner.")
+        return jsonify(output="node not found — use the Python scanner via /stream/scan.")
     except subprocess.TimeoutExpired:
         return jsonify(output="Scan timed out after 2 minutes.")
     except Exception as exc:
@@ -1315,7 +1429,18 @@ def download():
     if pin_required():
         return redirect("/pin")
     filename = request.args.get("file", "")
-    filepath = OUTPUT_DIR / Path(filename).name
+    if not filename:
+        return "No file specified", 400
+    # Security: only allow files inside OUTPUT_DIR, no path traversal
+    safe_name = Path(filename).name
+    filepath  = OUTPUT_DIR / safe_name
+    try:
+        resolved = filepath.resolve()
+        output_resolved = OUTPUT_DIR.resolve()
+        if not str(resolved).startswith(str(output_resolved)):
+            return "Access denied", 403
+    except Exception:
+        return "Invalid path", 400
     if not filepath.exists():
         return "File not found", 404
     return send_file(str(filepath), as_attachment=True)
