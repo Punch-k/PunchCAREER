@@ -309,8 +309,8 @@ def _shell():
         api_warn = (
             '<div style="background:#422006;border:1px solid #92400e;border-radius:8px;'
             'padding:10px 16px;font-size:.82rem;color:#fcd34d;margin-bottom:16px">'
-            '<strong>No AI provider configured:</strong> Go to <a href="#" onclick="showTab(\'settings\')" '
-            'style="color:#fcd34d;text-decoration:underline">AI Settings</a> to set up your provider.</div>'
+            '<strong>No AI configured:</strong> Go to <a href="#" onclick="showTab(\'settings\')" '
+            'style="color:#fcd34d;text-decoration:underline">AI Settings</a> — Groq is free and takes 1 minute to set up.</div>'
         )
     return f"""<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1519,154 +1519,187 @@ def download():
 @app.route("/tab/settings")
 def tab_settings():
     if g := gate(): return g
-    from ai_client import load_settings, ANTHROPIC_MODELS, OPENAI_MODELS
+    from ai_client import (load_settings, PROVIDERS, GROQ_MODELS, CEREBRAS_MODELS,
+                            ANTHROPIC_MODELS, OPENAI_MODELS)
     s = load_settings()
-    provider = s.get("provider", "anthropic")
+    provider = s.get("provider", "groq")
 
-    def _opt(val, label, sel):
-        return f'<option value="{val}" {"selected" if sel == val else ""}>{label}</option>'
+    def _sel(opts, current):
+        return "".join(
+            f'<option value="{v}" {"selected" if v==current else ""}>{l}</option>'
+            for v, l in opts
+        )
 
-    anthropic_opts = "".join(_opt(m, m, s["anthropic"].get("model","")) for m in ANTHROPIC_MODELS)
-    openai_opts    = "".join(_opt(m, m, s["openai"].get("model","")) for m in OPENAI_MODELS)
+    groq_opts      = _sel(GROQ_MODELS,      s["groq"].get("model",""))
+    cerebras_opts  = _sel(CEREBRAS_MODELS,   s["cerebras"].get("model",""))
+    anthropic_opts = _sel(ANTHROPIC_MODELS,  s["anthropic"].get("model",""))
+    openai_opts    = _sel(OPENAI_MODELS,     s["openai"].get("model",""))
+
+    provider_opts = "".join(
+        f'<option value="{v}" {"selected" if v==provider else ""}>{l}</option>'
+        for v, l in PROVIDERS
+    )
+
+    def _key_input(pid, placeholder, val):
+        return (
+            f'<label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">API Key</label>'
+            f'<div style="position:relative">'
+            f'<input id="{pid}-key" type="password" placeholder="{placeholder}" value="{val}"'
+            f' style="width:100%;padding:8px 36px 8px 10px;background:var(--surface);border:1px solid var(--border);'
+            f'border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">'
+            f'<span onclick="toggleKeyVis(\'{pid}-key\')" title="Show/hide"'
+            f' style="position:absolute;right:10px;top:9px;cursor:pointer;color:var(--muted);font-size:.85rem">👁</span>'
+            f'</div>'
+        )
+
+    def _model_select(pid, opts_html):
+        return (
+            f'<label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model</label>'
+            f'<select id="{pid}-model" style="width:100%;padding:8px 10px;background:var(--surface);'
+            f'border:1px solid var(--border);border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">'
+            f'{opts_html}</select>'
+        )
 
     return f"""
-<div class="input-card" style="max-width:560px">
-  <h3 style="margin-bottom:16px;font-size:1rem">AI Provider</h3>
-  <p style="font-size:.82rem;color:var(--muted);margin-bottom:18px">
-    Choose which AI powers job evaluation. Anthropic Claude is recommended.<br>
-    Ollama lets you run models locally with no API cost.
+<div class="input-card" style="max-width:580px">
+  <h3 style="margin-bottom:4px;font-size:1rem">AI Provider</h3>
+  <p style="font-size:.82rem;color:var(--muted);margin-bottom:18px;line-height:1.6">
+    Groq and Cerebras are <strong style="color:var(--green)">100% free</strong> — no credit card.
+    Get a key in under a minute, paste it below, and you're live.
   </p>
+
+  <div style="background:#0f2a1a;border:1px solid #166534;border-radius:8px;padding:10px 14px;
+    font-size:.82rem;color:#86efac;margin-bottom:18px;line-height:1.7">
+    <strong>Recommended free setup:</strong><br>
+    1. Go to <a href="https://console.groq.com" target="_blank" style="color:#4ade80">console.groq.com</a>
+       → sign up → API Keys → Create key<br>
+    2. Paste key below → Save → Test Connection
+  </div>
 
   <div id="ai-save-msg" style="display:none;background:#14532d;border:1px solid #166534;border-radius:6px;
     padding:8px 14px;font-size:.82rem;color:#86efac;margin-bottom:14px">✅ Settings saved.</div>
-  <div id="ai-err-msg"  style="display:none;background:#450a0a;border:1px solid #991b1b;border-radius:6px;
+  <div id="ai-err-msg" style="display:none;background:#450a0a;border:1px solid #991b1b;border-radius:6px;
     padding:8px 14px;font-size:.82rem;color:#fca5a5;margin-bottom:14px"></div>
 
   <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Provider</label>
   <select id="ai-provider" onchange="toggleProviderPanels()"
     style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
-           border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">
-    <option value="anthropic" {"selected" if provider=="anthropic" else ""}>Anthropic Claude</option>
-    <option value="openai"    {"selected" if provider=="openai"    else ""}>OpenAI</option>
-    <option value="ollama"    {"selected" if provider=="ollama"    else ""}>Ollama (local)</option>
+           border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:20px">
+    {provider_opts}
   </select>
 
-  <!-- Anthropic panel -->
+  <!-- Groq -->
+  <div id="panel-groq" style="display:none">
+    {_key_input("groq", "gsk_…", s["groq"].get("api_key",""))}
+    {_model_select("groq", groq_opts)}
+    <p style="font-size:.75rem;color:var(--muted)">
+      Free tier: 14,400 req/day · no card needed ·
+      <a href="https://console.groq.com" target="_blank" style="color:var(--accent)">console.groq.com</a>
+    </p>
+  </div>
+
+  <!-- Cerebras -->
+  <div id="panel-cerebras" style="display:none">
+    {_key_input("cerebras", "csk-…", s["cerebras"].get("api_key",""))}
+    {_model_select("cerebras", cerebras_opts)}
+    <p style="font-size:.75rem;color:var(--muted)">
+      Free tier · ultra-fast inference ·
+      <a href="https://cloud.cerebras.ai" target="_blank" style="color:var(--accent)">cloud.cerebras.ai</a>
+    </p>
+  </div>
+
+  <!-- Anthropic -->
   <div id="panel-anthropic" style="display:none">
-    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">API Key</label>
-    <input id="anthropic-key" type="password" placeholder="sk-ant-…"
-      value="{s['anthropic'].get('api_key','')}"
-      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
-             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
-    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model</label>
-    <select id="anthropic-model"
-      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
-             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">
-      {anthropic_opts}
-    </select>
+    {_key_input("anthropic", "sk-ant-…", s["anthropic"].get("api_key",""))}
+    {_model_select("anthropic", anthropic_opts)}
     <p style="font-size:.75rem;color:var(--muted)">
-      Get a key at <a href="https://console.anthropic.com" target="_blank"
-        style="color:var(--accent)">console.anthropic.com</a>
+      Paid · best reasoning quality ·
+      <a href="https://console.anthropic.com" target="_blank" style="color:var(--accent)">console.anthropic.com</a>
     </p>
   </div>
 
-  <!-- OpenAI panel -->
+  <!-- OpenAI -->
   <div id="panel-openai" style="display:none">
-    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">API Key</label>
-    <input id="openai-key" type="password" placeholder="sk-…"
-      value="{s['openai'].get('api_key','')}"
-      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
-             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
-    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model</label>
-    <select id="openai-model"
-      style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
-             border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:18px">
-      {openai_opts}
-    </select>
+    {_key_input("openai", "sk-…", s["openai"].get("api_key",""))}
+    {_model_select("openai", openai_opts)}
     <p style="font-size:.75rem;color:var(--muted)">
-      Get a key at <a href="https://platform.openai.com/api-keys" target="_blank"
-        style="color:var(--accent)">platform.openai.com</a>
+      Paid ·
+      <a href="https://platform.openai.com/api-keys" target="_blank" style="color:var(--accent)">platform.openai.com</a>
     </p>
   </div>
 
-  <!-- Ollama panel -->
+  <!-- Ollama -->
   <div id="panel-ollama" style="display:none">
-    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Ollama base URL</label>
+    <div style="background:#422006;border:1px solid #92400e;border-radius:6px;padding:8px 12px;
+      font-size:.8rem;color:#fcd34d;margin-bottom:14px">
+      ⚠️ Ollama runs on your machine only — not available on Render/cloud deployments.
+      Use Groq or Cerebras for hosted use.
+    </div>
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Ollama URL</label>
     <input id="ollama-url" type="text" placeholder="http://localhost:11434"
       value="{s['ollama'].get('base_url','http://localhost:11434')}"
       style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
              border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
-    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model name</label>
+    <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Model</label>
     <input id="ollama-model" type="text" placeholder="llama3.2"
       value="{s['ollama'].get('model','llama3.2')}"
       style="width:100%;padding:8px 10px;background:var(--surface);border:1px solid var(--border);
              border-radius:6px;color:var(--text);font-size:.88rem;margin-bottom:14px">
-    <p style="font-size:.75rem;color:var(--muted)">
-      Ollama must be running locally. Install at
-      <a href="https://ollama.com" target="_blank" style="color:var(--accent)">ollama.com</a>.
-      Recommended models: <code>llama3.2</code>, <code>mistral</code>, <code>qwen2.5</code>.
-    </p>
   </div>
 
   <div style="display:flex;gap:10px;margin-top:20px">
-    <button class="btn btn-primary" onclick="saveAISettings()">Save Settings</button>
-    <button class="btn btn-ghost"   onclick="testAIConnection()">Test Connection</button>
+    <button class="btn btn-primary" onclick="saveAISettings()">💾 Save Settings</button>
+    <button class="btn btn-ghost"   onclick="testAIConnection()">🔌 Test Connection</button>
   </div>
   <div id="test-result" style="margin-top:12px;font-size:.82rem;color:var(--muted)"></div>
 </div>
 
 <script>
+const AI_PANELS = ['groq','cerebras','anthropic','openai','ollama'];
+
 function toggleProviderPanels() {{
   const p = document.getElementById('ai-provider').value;
-  ['anthropic','openai','ollama'].forEach(id => {{
+  AI_PANELS.forEach(id => {{
     document.getElementById('panel-'+id).style.display = (id===p) ? 'block' : 'none';
   }});
 }}
 toggleProviderPanels();
 
+function toggleKeyVis(id) {{
+  const el = document.getElementById(id);
+  el.type = el.type === 'password' ? 'text' : 'password';
+}}
+
 async function saveAISettings() {{
   const provider = document.getElementById('ai-provider').value;
+  const g = id => document.getElementById(id)?.value || '';
   const payload = {{
     provider,
-    anthropic: {{
-      api_key: document.getElementById('anthropic-key')?.value || '',
-      model:   document.getElementById('anthropic-model')?.value || '',
-    }},
-    openai: {{
-      api_key: document.getElementById('openai-key')?.value || '',
-      model:   document.getElementById('openai-model')?.value || '',
-    }},
-    ollama: {{
-      base_url: document.getElementById('ollama-url')?.value || 'http://localhost:11434',
-      model:    document.getElementById('ollama-model')?.value || 'llama3.2',
-    }},
+    groq:      {{ api_key: g('groq-key'),      model: g('groq-model') }},
+    cerebras:  {{ api_key: g('cerebras-key'),  model: g('cerebras-model') }},
+    anthropic: {{ api_key: g('anthropic-key'), model: g('anthropic-model') }},
+    openai:    {{ api_key: g('openai-key'),    model: g('openai-model') }},
+    ollama:    {{ base_url: g('ollama-url') || 'http://localhost:11434', model: g('ollama-model') || 'llama3.2' }},
   }};
   const r = await fetch('/api/ai-settings', {{
-    method: 'POST',
-    headers: {{'Content-Type': 'application/json'}},
+    method: 'POST', headers: {{'Content-Type': 'application/json'}},
     body: JSON.stringify(payload),
   }});
   const data = await r.json();
-  const ok  = document.getElementById('ai-save-msg');
+  const ok = document.getElementById('ai-save-msg');
   const err = document.getElementById('ai-err-msg');
-  if (data.ok) {{
-    ok.style.display = 'block'; err.style.display = 'none';
-    setTimeout(() => ok.style.display = 'none', 3000);
-  }} else {{
-    err.textContent = data.error || 'Save failed'; err.style.display = 'block'; ok.style.display = 'none';
-  }}
+  if (data.ok) {{ ok.style.display='block'; err.style.display='none'; setTimeout(()=>ok.style.display='none',3000); }}
+  else {{ err.textContent = data.error||'Save failed'; err.style.display='block'; ok.style.display='none'; }}
 }}
 
 async function testAIConnection() {{
   const el = document.getElementById('test-result');
-  el.textContent = 'Testing…';
+  el.style.color = 'var(--muted)'; el.textContent = 'Testing…';
   const r = await fetch('/api/ai-test');
   const data = await r.json();
   if (data.ok) {{
     el.style.color = data.note ? 'var(--yellow)' : 'var(--green)';
-    el.textContent = data.note
-      ? '⚠️ ' + data.note
-      : '✅ Connected — ' + (data.model || data.provider);
+    el.textContent = data.note ? '⚠️ ' + data.note : '✅ Connected — ' + (data.model || data.provider);
   }} else {{
     el.style.color = 'var(--red)';
     el.textContent = '❌ ' + (data.error || 'Connection failed');
@@ -1678,28 +1711,31 @@ async function testAIConnection() {{
 @app.route("/api/ai-settings", methods=["GET", "POST"])
 def api_ai_settings():
     if g := gate(): return g
-    from ai_client import load_settings, save_settings
+    from ai_client import load_settings, save_settings, DEFAULT_SETTINGS
+    KEY_PROVIDERS = ("groq", "cerebras", "anthropic", "openai")
+    ALL_PROVIDERS = KEY_PROVIDERS + ("ollama",)
+
     if request.method == "GET":
         s = load_settings()
-        # Mask keys in GET response — show only whether they're set
         masked = json.loads(json.dumps(s))
-        if masked["anthropic"].get("api_key"):
-            masked["anthropic"]["api_key"] = "••••••••"
-        if masked["openai"].get("api_key"):
-            masked["openai"]["api_key"] = "••••••••"
+        for prov in KEY_PROVIDERS:
+            if masked.get(prov, {}).get("api_key"):
+                masked[prov]["api_key"] = "••••••••"
         return jsonify(masked)
 
     try:
         data = request.get_json(force=True)
         current = load_settings()
-        # Only update api_key if it's not the masked placeholder
-        for prov in ("anthropic", "openai"):
-            if prov in data and data[prov].get("api_key") == "••••••••":
-                data[prov]["api_key"] = current[prov].get("api_key", "")
-        current.update({k: v for k, v in data.items() if k in current or k == "provider"})
-        for prov in ("anthropic", "openai", "ollama"):
-            if prov in data:
-                current[prov].update(data[prov])
+        if "provider" in data:
+            current["provider"] = data["provider"]
+        for prov in ALL_PROVIDERS:
+            if prov not in data:
+                continue
+            for field, val in data[prov].items():
+                # Don't overwrite a real key with the masked placeholder
+                if field == "api_key" and val == "••••••••":
+                    continue
+                current[prov][field] = val
         save_settings(current)
         return jsonify(ok=True)
     except Exception as exc:
