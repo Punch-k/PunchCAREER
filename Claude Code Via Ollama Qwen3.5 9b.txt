@@ -1,0 +1,94 @@
+Claude Code Via Ollama Qwen3.5 9b
+
+To get your career-ops automation running 100% locally on your 8GB machine, follow these steps exactly. We are going to use Qwen 3.5 (9B)—the 2026 "Goldilocks" model that is small enough for your RAM but smart enough to handle your complex resume logic.
+
+Window 1: The Bridge (LiteLLM)
+This window acts as the translator. It must stay open the entire time you are working.
+
+Open a new Command Prompt.
+
+Start the proxy by pasting this command:
+
+DOS
+litellm --model ollama_chat/qwen3.5:9b --port 4000 --drop_params
+Note: Once you see "Uvicorn running on http://0.0.0.0:4000", minimize this window but do not close it.
+
+Window 2: The Agent (Claude Code)
+This is your "Command Center" where you will actually give instructions.
+
+Open a second Command Prompt.
+
+Navigate to your folder:
+
+DOS
+cd C:\Users\prapa\OneDrive\Documents\GitHub\career-ops
+Perform the "Brain Transplant" (Set your environment variables):
+
+DOS
+set ANTHROPIC_BASE_URL=http://localhost:4000
+set ANTHROPIC_API_KEY=sk-ant-dummy-key
+Launch the Agent:
+
+DOS
+claude
+__________________________________________-
+This is a strategic pivot for your job application automation. By moving from a cloud-only model to a local "agentic" workflow, you’ve essentially built a private, unlimited hiring assistant on your own machine.
+
+Here is the full report on how your "Flight Deck" works, why this architecture is superior for high-volume consulting applications, and the master list of commands to keep it running.
+
+🛠 How the Local Workflow Works
+Your system uses a three-layer architecture to bypass the internet and Anthropic’s rate limits:
+
+The Agent (Claude Code): This is the "Orchestrator." It lives in your career-ops folder. It knows how to read your CV, scan job boards, and run the Node.js scripts to generate documents.
+
+The Translator (LiteLLM): This is the "Bridge." Claude Code is designed to speak only to Anthropic’s servers. LiteLLM "tricks" the agent into thinking your local computer is an Anthropic server by translating the signals into a language Ollama understands.
+
+The Brain (Ollama + Qwen 3.5 9B): This is the "Processor." Since your machine has 8GB of RAM, we use the 9B (9 billion parameter) model. It’s small enough to fit in your memory but optimized for 2026 coding and logic standards.
+
+🚀 Why Ollama is the Better Path
+Zero Token Cost: Consulting applications require deep tailoring. Cloud models charge for every word read and written. Locally, you can analyze 100 jobs a day for $0.
+
+Privacy & Data Security: As a candidate targeting firms like Deloitte and McKinsey, your strategy and personal data are sensitive. In this setup, your cv.md and personal narrative never leave your hard drive.
+
+Formatting Control: By using the local Node.js docx library, the agent can surgically edit your Calibri 9pt template instead of guessing with HTML, ensuring you always hit that "Consulting Standard" 1-page look.
+
+📜 The Master Prompt List
+Keep these in a sticky note; they are the "keys" to your automation.
+
+1. The Launch Sequence (Terminal)
+Run these every time you start a new session:
+
+DOS
+:: Window 1: Start the Bridge
+litellm --model ollama_chat/qwen3.5:9b --port 4000 --drop_params
+
+:: Window 2: Prep the Agent (In career-ops folder)
+set ANTHROPIC_BASE_URL=http://localhost:4000
+set ANTHROPIC_API_KEY=sk-ant-dummy-key
+claude
+2. The "Brain Surgery" Prompt (Inside Claude)
+Use this if the system ever forgets your rules or resets:
+
+"I am running locally. Read cv.md and resume-template.docx. Abandon the HTML route. Use the docx library to generate a 1-page resume in Calibri 9pt with 0.35" margins. Ensure headers are ALL CAPS with a bottom border. Convert the final output to PDF using soffice --headless."
+
+3. The Job Execution Prompt
+When you find a role you like:
+
+"Analyze this JD [URL]. Score it. If it’s 85%+, retranslate my Ward Tires warehouse experience using these keywords. Run the docx-to-pdf pipeline and show me the MSU alumni I should contact."
+
+✅ Tips: The "Consulting Agent" Do's & Don'ts
+The DO'S
+DO keep the LiteLLM window open. If you close the "Bridge" window, the "Agent" window will instantly crash with an API error.
+
+DO use /compact often. Since your local brain has a smaller memory window than the cloud, typing /compact every 2-3 job scans "cleans up" the agent's thoughts so it stays sharp.
+
+DO verify the "Skills Audit." Local models sometimes hallucinate a skill you don't have. Always check the terminal output to ensure every skill is backed by a real bullet point.
+
+DO stick to the 9B model. Don't be tempted to try the 30B or 397B models on your 8GB RAM—it will freeze your entire Windows OS.
+
+The DON'TS
+DON'T use "Canadian Citizen" on US roles. Your system is now set to highlight your TN Visa status automatically—let it do its job to avoid being filtered out by ATS.
+
+DON'T push to GitHub. Your local folder now contains your personal CV and job reports. Keep your career-ops repo private or use a .gitignore to avoid leaking your info.
+
+DON'T ignore the "Below 85%" warning. If the local brain says a role is a bad fit, trust it. It’s protecting your "application-to-interview" conversion rate.

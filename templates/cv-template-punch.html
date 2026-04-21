@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>{{NAME}} — {{ROLE}}</title>
+<!--
+  PRAPANCH RESUME TEMPLATE — mirrors resume-template.docx
+  Fill {{PLACEHOLDERS}} with tailored content before generating PDF.
+  Run: node generate-pdf.mjs output/{{FILENAME}}.html output/{{FILENAME}}.pdf
+-->
+<style>
+  /* PAGE */
+  @page { size: letter; margin: 0.35in; }
+  html, body { margin: 0; padding: 0; }
+
+  /* BASE */
+  * { box-sizing: border-box; }
+  body {
+    font-family: Calibri, Candara, Segoe, 'Segoe UI', Optima, Arial, sans-serif;
+    font-size: 9pt;
+    line-height: 1.3;
+    color: #000;
+    background: #fff;
+  }
+
+  /* HEADER */
+  .name { font-size: 12pt; font-weight: bold; margin: 0 0 2pt 0; }
+  .contact { font-size: 9pt; margin: 0 0 6pt 0; }
+
+  /* SECTION HEADER — ALL CAPS, bold, bottom border, clear top break */
+  .section-header {
+    font-size: 9pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    border-bottom: 0.75pt solid #000;
+    margin: 8pt 0 3pt 0;
+    padding-bottom: 1pt;
+  }
+
+  /* SUMMARY */
+  .summary { font-size: 9pt; line-height: 1.3; margin: 0 0 2pt 0; }
+
+  /* SKILLS — single column, 8 items */
+  .skills-list { margin: 0 0 2pt 10pt; padding: 0; }
+  .skills-list li {
+    list-style: none;
+    position: relative;
+    padding-left: 8pt;
+    margin-bottom: 1.5pt;
+    line-height: 1.3;
+  }
+  .skills-list li::before { content: "\2022"; position: absolute; left: 0; }
+
+  /* JOB BLOCK */
+  .job { margin: 0 0 5pt 0; }
+  .job-company-line { font-size: 9pt; margin: 0; }
+  .job-company { font-weight: bold; }
+
+  /* Title (italic left) + Date (bold right) on one line */
+  .job-title-line {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 9pt;
+    margin: 0 0 1.5pt 0;
+  }
+  .job-title { font-style: italic; }
+  .job-date { font-weight: bold; white-space: nowrap; padding-left: 6pt; }
+
+  /* EXPERIENCE BULLETS */
+  .bullets { margin: 0 0 0 10pt; padding: 0; }
+  .bullets li {
+    list-style: none;
+    position: relative;
+    padding-left: 8pt;
+    margin-bottom: 1.5pt;
+    line-height: 1.3;
+  }
+  .bullets li::before { content: "\2022"; position: absolute; left: 0; }
+
+  /* EDUCATION */
+  .edu-item { margin: 0 0 4pt 0; }
+  .edu-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-size: 9pt;
+    margin: 0;
+  }
+  .edu-name { font-weight: bold; }
+  .edu-date { font-weight: bold; white-space: nowrap; padding-left: 6pt; }
+  .edu-degree { font-style: italic; font-size: 9pt; margin: 0; }
+
+  /* ADDITIONAL */
+  .additional-list { margin: 0 0 0 10pt; padding: 0; }
+  .additional-list li {
+    list-style: none;
+    position: relative;
+    padding-left: 8pt;
+    margin-bottom: 1.5pt;
+    line-height: 1.3;
+  }
+  .additional-list li::before { content: "\2022"; position: absolute; left: 0; }
+
+  /* PRINT */
+  @media print {
+    html, body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <div class="name">{{NAME}}</div>
+  <div class="contact">{{CITY}} &bull; {{PHONE}} &bull; {{EMAIL}} &bull; {{LINKEDIN}} &bull; {{PORTFOLIO}}</div>
+
+  <!-- EXECUTIVE SUMMARY -->
+  <div class="section-header">Executive Summary</div>
+  <p class="summary">{{SUMMARY}}</p>
+
+  <!-- SKILLS AND CERTIFICATIONS -->
+  <div class="section-header">Skills and Certifications</div>
+  <ul class="skills-list">
+    <!-- 8 items, single column -->
+    {{SKILLS_ITEMS}}
+  </ul>
+
+  <!-- EXPERIENCE -->
+  <div class="section-header">Experience</div>
+
+  <!-- Repeat .job for each position -->
+  <div class="job">
+    <div class="job-company-line"><span class="job-company">{{COMPANY}}, </span>{{LOCATION}}</div>
+    <div class="job-title-line">
+      <span class="job-title">{{TITLE}}</span>
+      <span class="job-date">{{DATE_RANGE}}</span>
+    </div>
+    <ul class="bullets">
+      {{BULLETS}}
+    </ul>
+  </div>
+
+  <!-- EDUCATION -->
+  <div class="section-header">Education</div>
+
+  <div class="edu-item">
+    <div class="edu-header">
+      <span class="edu-name">{{UNIVERSITY}}</span>
+      <span class="edu-date">{{GRAD_DATE}}</span>
+    </div>
+    <div class="edu-degree">{{DEGREE}}</div>
+  </div>
+
+  <!-- ADDITIONAL -->
+  <div class="section-header">Additional</div>
+  <ul class="additional-list">
+    {{ADDITIONAL_ITEMS}}
+    <!-- Always last bullet: -->
+    <!-- <li>Work Authorization: Canadian Citizen &mdash; TN Visa, 3-year work permit. No visa sponsorship required.</li> -->
+  </ul>
+
+</body>
+</html>

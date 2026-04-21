@@ -146,6 +146,18 @@ Analyze the job posting for signals that indicate whether this is a real, active
 
 **SIEMPRE** después de generar los bloques A-G:
 
+### 0. Fit threshold check and bullet rework
+
+Calculate the fit percentage from Block B (matched requirements / total requirements × 100).
+
+**If fit is below 85%:**
+- Do NOT skip or stop.
+- Run a **bullet rework pass**: for each experience entry, retranslate bullets using transferable language drawn directly from the JD — mirror JD keywords, map responsibilities to the role's context, reframe scope to match what the employer is looking for.
+- Re-score fit after rework.
+- If re-score ≥ 85%: proceed normally. Note in the report header: `**Fit (tailored):** X% (original: Y%)`.
+- If still below 85% after rework: proceed with resume generation anyway. Add this disclaimer to the report header: `**Fit (tailored):** X% — below 85% threshold after rework. Review carefully before submitting.`
+- Never silently skip a role. The candidate decides whether to apply.
+
 ### 1. Guardar report .md
 
 Guardar evaluación completa en `reports/{###}-{company-slug}-{YYYY-MM-DD}.md`.
@@ -162,6 +174,7 @@ Guardar evaluación completa en `reports/{###}-{company-slug}-{YYYY-MM-DD}.md`.
 **Fecha:** {YYYY-MM-DD}
 **Arquetipo:** {detectado}
 **Score:** {X/5}
+**Fit:** {X}% original → {Y}% tailored (omit if no rework was needed)
 **Legitimacy:** {High Confidence | Proceed with Caution | Suspicious}
 **PDF:** {ruta o pendiente}
 

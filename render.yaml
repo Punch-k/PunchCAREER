@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: punch-resume-builder
+    runtime: docker
+    plan: free
+    envVars:
+      - key: APP_PIN
+        sync: false        # you set this in Render dashboard — e.g. "1234"
+      - key: ANTHROPIC_API_KEY
+        sync: false        # paste your key in Render dashboard

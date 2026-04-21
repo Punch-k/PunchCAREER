@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Career-Ops Workflow</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #0f1117;
+    color: #e2e8f0;
+    min-height: 100vh;
+    padding: 40px 24px;
+  }
+
+  h1 {
+    text-align: center;
+    font-size: 1.6rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: #f8fafc;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    text-align: center;
+    color: #64748b;
+    font-size: 0.85rem;
+    margin-bottom: 48px;
+  }
+
+  /* ── PIPELINE FLOW (top horizontal strip) ── */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    flex-wrap: wrap;
+    margin-bottom: 56px;
+  }
+  .pipe-step {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .pipe-box {
+    background: #1e293b;
+    border: 1.5px solid #334155;
+    border-radius: 10px;
+    padding: 14px 18px;
+    text-align: center;
+    min-width: 120px;
+    transition: border-color .2s;
+    cursor: default;
+  }
+  .pipe-box:hover { border-color: #6366f1; }
+  .pipe-box .icon { font-size: 1.5rem; margin-bottom: 4px; }
+  .pipe-box .label { font-size: 0.72rem; font-weight: 600; color: #94a3b8; text-transform: uppercase; letter-spacing: .04em; }
+  .pipe-box .name  { font-size: 0.88rem; font-weight: 700; color: #f1f5f9; }
+  .pipe-arrow {
+    color: #475569;
+    font-size: 1.2rem;
+    padding: 0 4px;
+    line-height: 1;
+    margin-top: -12px;
+  }
+
+  /* colour accents per stage */
+  .stage-scan    { border-color: #0ea5e9 !important; }
+  .stage-eval    { border-color: #8b5cf6 !important; }
+  .stage-cv      { border-color: #10b981 !important; }
+  .stage-apply   { border-color: #f59e0b !important; }
+  .stage-track   { border-color: #ef4444 !important; }
+  .stage-prep    { border-color: #ec4899 !important; }
+
+  /* ── MODES GRID ── */
+  .section-title {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    color: #475569;
+    text-align: center;
+    margin-bottom: 18px;
+  }
+
+  .modes-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px;
+    max-width: 1100px;
+    margin: 0 auto 56px;
+  }
+  .mode-card {
+    background: #1e293b;
+    border: 1.5px solid #334155;
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor: default;
+    transition: border-color .2s, transform .15s;
+  }
+  .mode-card:hover { transform: translateY(-2px); }
+  .mode-card .mc-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+  .mc-icon { font-size: 1.3rem; }
+  .mc-cmd  { font-family: 'Cascadia Code', 'Fira Code', monospace; font-size: 0.78rem; color: #7dd3fc; font-weight: 600; }
+  .mc-desc { font-size: 0.75rem; color: #94a3b8; line-height: 1.4; }
+  .mc-tag  {
+    display: inline-block;
+    margin-top: 8px;
+    font-size: 0.63rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    padding: 2px 7px;
+    border-radius: 4px;
+  }
+  .tag-scan    { background:#0c4a6e; color:#7dd3fc; }
+  .tag-eval    { background:#3b0764; color:#c4b5fd; }
+  .tag-cv      { background:#064e3b; color:#6ee7b7; }
+  .tag-apply   { background:#451a03; color:#fcd34d; }
+  .tag-track   { background:#450a0a; color:#fca5a5; }
+  .tag-prep    { background:#500724; color:#fbcfe8; }
+  .tag-auto    { background:#1c1917; color:#a8a29e; }
+
+  /* ── FILE MAP ── */
+  .filemap {
+    max-width: 1100px;
+    margin: 0 auto 56px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+  .file-group {
+    background: #1e293b;
+    border: 1.5px solid #334155;
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .file-group h3 {
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .07em;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #334155;
+  }
+  .file-group.user h3  { color: #6ee7b7; border-color: #064e3b; }
+  .file-group.system h3{ color: #c4b5fd; border-color: #3b0764; }
+  .file-row { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+  .file-name { font-family: 'Cascadia Code','Fira Code',monospace; font-size: 0.73rem; color: #e2e8f0; flex-shrink: 0; }
+  .file-desc { font-size: 0.72rem; color: #64748b; }
+
+  /* ── RULES STRIP ── */
+  .rules {
+    max-width: 1100px;
+    margin: 0 auto 40px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
+  }
+  .rule-card {
+    background: #1e293b;
+    border-left: 3px solid #6366f1;
+    border-radius: 6px;
+    padding: 12px 14px;
+  }
+  .rule-card.warn { border-color: #f59e0b; }
+  .rule-card.danger { border-color: #ef4444; }
+  .rule-card.ok { border-color: #10b981; }
+  .rule-head { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #94a3b8; margin-bottom: 4px; }
+  .rule-body { font-size: 0.76rem; color: #cbd5e1; line-height: 1.45; }
+
+  /* legend */
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+  .leg { display: flex; align-items: center; gap: 5px; font-size: 0.72rem; color: #94a3b8; }
+  .leg-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+  @media (max-width: 640px) {
+    .filemap { grid-template-columns: 1fr; }
+    .pipeline { gap: 2px; }
+    .pipe-box { min-width: 90px; padding: 10px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>🚀 Career-Ops Workflow</h1>
+<p class="subtitle">AI-powered job search pipeline — from discovery to offer</p>
+
+<!-- ═══════════════════════════════════════════════════════ PIPELINE FLOW -->
+<p class="section-title">End-to-End Pipeline</p>
+<div class="pipeline">
+
+  <div class="pipe-step">
+    <div class="pipe-box stage-scan">
+      <div class="icon">🔍</div>
+      <div class="label">Step 1</div>
+      <div class="name">Discover</div>
+    </div>
+  </div>
+  <div class="pipe-arrow">→</div>
+
+  <div class="pipe-step">
+    <div class="pipe-box stage-eval">
+      <div class="icon">⚖️</div>
+      <div class="label">Step 2</div>
+      <div class="name">Evaluate</div>
+    </div>
+  </div>
+  <div class="pipe-arrow">→</div>
+
+  <div class="pipe-step">
+    <div class="pipe-box stage-cv">
+      <div class="icon">📄</div>
+      <div class="label">Step 3</div>
+      <div class="name">Tailor CV</div>
+    </div>
+  </div>
+  <div class="pipe-arrow">→</div>
+
+  <div class="pipe-step">
+    <div class="pipe-box stage-apply">
+      <div class="icon">✉️</div>
+      <div class="label">Step 4</div>
+      <div class="name">Apply</div>
+    </div>
+  </div>
+  <div class="pipe-arrow">→</div>
+
+  <div class="pipe-step">
+    <div class="pipe-box stage-track">
+      <div class="icon">📊</div>
+      <div class="label">Step 5</div>
+      <div class="name">Track</div>
+    </div>
+  </div>
+  <div class="pipe-arrow">→</div>
+
+  <div class="pipe-step">
+    <div class="pipe-box stage-prep">
+      <div class="icon">🎯</div>
+      <div class="label">Step 6</div>
+      <div class="name">Interview</div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ MODES -->
+<p class="section-title">Commands &amp; Modes</p>
+<div class="modes-grid">
+
+  <div class="mode-card" style="border-color:#0ea5e9">
+    <div class="mc-head"><span class="mc-icon">🔍</span><span class="mc-cmd">/career-ops scan</span></div>
+    <div class="mc-desc">Hit Greenhouse / Ashby / Lever APIs directly. Zero LLM cost. Dedup via scan-history.tsv.</div>
+    <span class="mc-tag tag-scan">Discover</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#0ea5e9">
+    <div class="mc-head"><span class="mc-icon">📥</span><span class="mc-cmd">/career-ops pipeline</span></div>
+    <div class="mc-desc">Process pending URLs from data/pipeline.md inbox in one shot.</div>
+    <span class="mc-tag tag-scan">Discover</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#8b5cf6">
+    <div class="mc-head"><span class="mc-icon">⚖️</span><span class="mc-cmd">/career-ops oferta</span></div>
+    <div class="mc-desc">Full A–F scoring report: fit, comp, legitimacy (G block), red flags, negotiation script.</div>
+    <span class="mc-tag tag-eval">Evaluate</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#8b5cf6">
+    <div class="mc-head"><span class="mc-icon">🏆</span><span class="mc-cmd">/career-ops ofertas</span></div>
+    <div class="mc-desc">Side-by-side comparison and ranking of multiple open offers.</div>
+    <span class="mc-tag tag-eval">Evaluate</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#8b5cf6">
+    <div class="mc-head"><span class="mc-icon">🏢</span><span class="mc-cmd">/career-ops deep</span></div>
+    <div class="mc-desc">Deep company research: funding, culture, tech stack, risks, red flags.</div>
+    <span class="mc-tag tag-eval">Evaluate</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#10b981">
+    <div class="mc-head"><span class="mc-icon">📄</span><span class="mc-cmd">/career-ops pdf</span></div>
+    <div class="mc-desc">ATS-optimized CV via python-docx + Word COM. Mirrors resume-template.docx exactly. Calibri 9pt, 1-page.</div>
+    <span class="mc-tag tag-cv">Tailor CV</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#f59e0b">
+    <div class="mc-head"><span class="mc-icon">✉️</span><span class="mc-cmd">/career-ops apply</span></div>
+    <div class="mc-desc">Live form-fill assistant. Stops before Submit — you review every field.</div>
+    <span class="mc-tag tag-apply">Apply</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#f59e0b">
+    <div class="mc-head"><span class="mc-icon">🤝</span><span class="mc-cmd">/career-ops contacto</span></div>
+    <div class="mc-desc">Find LinkedIn contacts at the company + draft personalised outreach message.</div>
+    <span class="mc-tag tag-apply">Apply</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#ef4444">
+    <div class="mc-head"><span class="mc-icon">📊</span><span class="mc-cmd">/career-ops tracker</span></div>
+    <div class="mc-desc">Application status overview. Shows pipeline health from applications.md.</div>
+    <span class="mc-tag tag-track">Track</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#ef4444">
+    <div class="mc-head"><span class="mc-icon">🔔</span><span class="mc-cmd">/career-ops followup</span></div>
+    <div class="mc-desc">Follow-up cadence calculator. Surfaces overdue actions from follow-ups.md.</div>
+    <span class="mc-tag tag-track">Track</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#ef4444">
+    <div class="mc-head"><span class="mc-icon">📉</span><span class="mc-cmd">/career-ops patterns</span></div>
+    <div class="mc-desc">Analyse rejections for targeting blind spots. Recommends scoring calibration fixes.</div>
+    <span class="mc-tag tag-track">Track</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#ec4899">
+    <div class="mc-head"><span class="mc-icon">🎯</span><span class="mc-cmd">/career-ops training</span></div>
+    <div class="mc-desc">Score a course or cert against your career goals. ROI estimate included.</div>
+    <span class="mc-tag tag-prep">Prep</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#ec4899">
+    <div class="mc-head"><span class="mc-icon">💡</span><span class="mc-cmd">/career-ops project</span></div>
+    <div class="mc-desc">Evaluate a portfolio project idea for signal value in your target market.</div>
+    <span class="mc-tag tag-prep">Prep</span>
+  </div>
+
+  <div class="mode-card" style="border-color:#475569">
+    <div class="mc-head"><span class="mc-icon">⚡</span><span class="mc-cmd">/career-ops batch</span></div>
+    <div class="mc-desc">Parallel workers for evaluating many offers at once. Auto-merges tracker on finish.</div>
+    <span class="mc-tag tag-auto">Automation</span>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ FILE MAP -->
+<p class="section-title">Key Files</p>
+<div class="filemap">
+
+  <div class="file-group user">
+    <h3>🟢 User Layer — YOUR data (never auto-overwritten)</h3>
+    <div class="file-row"><span class="file-name">cv.md</span><span class="file-desc">Canonical CV — source of truth for all resume generation</span></div>
+    <div class="file-row"><span class="file-name">config/profile.yml</span><span class="file-desc">Name, comp targets, location, archetypes, deal-breakers</span></div>
+    <div class="file-row"><span class="file-name">modes/_profile.md</span><span class="file-desc">Scoring weights, negotiation scripts, visa note, custom framing</span></div>
+    <div class="file-row"><span class="file-name">portals.yml</span><span class="file-desc">45+ company portals + keyword filters for scanner</span></div>
+    <div class="file-row"><span class="file-name">data/applications.md</span><span class="file-desc">Master application tracker table</span></div>
+    <div class="file-row"><span class="file-name">data/pipeline.md</span><span class="file-desc">Inbox of pending URLs to evaluate</span></div>
+    <div class="file-row"><span class="file-name">article-digest.md</span><span class="file-desc">Proof points &amp; portfolio highlights (optional)</span></div>
+    <div class="file-row"><span class="file-name">reports/{###}-…md</span><span class="file-desc">Per-offer evaluation reports (A–G blocks)</span></div>
+    <div class="file-row"><span class="file-name">interview-prep/</span><span class="file-desc">STAR story bank + per-company intel files</span></div>
+  </div>
+
+  <div class="file-group system">
+    <h3>🟣 System Layer — auto-updatable (don't put personal data here)</h3>
+    <div class="file-row"><span class="file-name">modes/_shared.md</span><span class="file-desc">Shared scoring rubric used by all evaluation modes</span></div>
+    <div class="file-row"><span class="file-name">modes/oferta.md</span><span class="file-desc">Offer evaluation mode (A–F + G legitimacy blocks)</span></div>
+    <div class="file-row"><span class="file-name">templates/cv-template.html</span><span class="file-desc">HTML CV template (secondary — .docx path preferred)</span></div>
+    <div class="file-row"><span class="file-name">resume-template.docx</span><span class="file-desc">Master layout — Calibri 9pt, 0.35" margins, 1-page ATS</span></div>
+    <div class="file-row"><span class="file-name">scan.mjs</span><span class="file-desc">Zero-token portal scanner (Greenhouse/Ashby/Lever APIs)</span></div>
+    <div class="file-row"><span class="file-name">generate-pdf.mjs</span><span class="file-desc">Playwright HTML→PDF generator</span></div>
+    <div class="file-row"><span class="file-name">merge-tracker.mjs</span><span class="file-desc">Merges batch TSV additions into applications.md</span></div>
+    <div class="file-row"><span class="file-name">verify-pipeline.mjs</span><span class="file-desc">Pipeline health check (run to catch format errors)</span></div>
+    <div class="file-row"><span class="file-name">update-system.mjs</span><span class="file-desc">System update checker / applier (preserves user data)</span></div>
+  </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════ RULES -->
+<p class="section-title">Critical Rules</p>
+<div class="rules">
+
+  <div class="rule-card danger">
+    <div class="rule-head">🚫 Never submit without review</div>
+    <div class="rule-body">Fill forms, draft cover letters, generate PDFs — but ALWAYS stop before clicking Submit. You approve the final send.</div>
+  </div>
+
+  <div class="rule-card danger">
+    <div class="rule-head">🚫 Never add to applications.md directly</div>
+    <div class="rule-body">Write TSV to <code>batch/tracker-additions/</code> and run <code>merge-tracker.mjs</code>. Direct adds cause duplicates.</div>
+  </div>
+
+  <div class="rule-card warn">
+    <div class="rule-head">⚠️ Score below 4.0/5 → skip</div>
+    <div class="rule-body">Strongly discouraged to apply under threshold. Quality over quantity — 5 targeted &gt; 50 generic.</div>
+  </div>
+
+  <div class="rule-card warn">
+    <div class="rule-head">⚠️ Verify liveness with Playwright</div>
+    <div class="rule-body">Never trust WebFetch alone for offer liveness. Use <code>browser_navigate</code> + <code>browser_snapshot</code> to confirm title + Apply button exist.</div>
+  </div>
+
+  <div class="rule-card ok">
+    <div class="rule-head">✅ Visa: TN — no sponsorship needed</div>
+    <div class="rule-body">Only hard blockers: US citizenship required or active security clearance. "No sponsorship" clauses do not apply to TN holders.</div>
+  </div>
+
+  <div class="rule-card ok">
+    <div class="rule-head">✅ Customise freely</div>
+    <div class="rule-body">All archetypes, scoring weights, negotiation scripts, and framing live in <code>modes/_profile.md</code> and <code>config/profile.yml</code> — safe from system updates.</div>
+  </div>
+
+  <div class="rule-card ok">
+    <div class="rule-head">✅ CV format: .docx → PDF</div>
+    <div class="rule-body">Always update <code>resume-template.docx</code> via python-docx, convert via Word COM. Calibri 9pt, 0.35" margins, single-column ATS, 1 page only.</div>
+  </div>
+
+  <div class="rule-card" style="border-color:#6366f1">
+    <div class="rule-head">💡 After each batch</div>
+    <div class="rule-body">Run <code>node merge-tracker.mjs</code> to consolidate TSV additions. Run <code>node verify-pipeline.mjs</code> for a health check.</div>
+  </div>
+
+</div>
+
+<p style="text-align:center;font-size:0.7rem;color:#334155;margin-top:24px;">career-ops • built by santifer.io • open source</p>
+
+</body>
+</html>
