@@ -63,13 +63,14 @@ def load_settings() -> dict:
         except Exception:
             pass
 
-    # Env-var overrides (backwards compat — if only ANTHROPIC_API_KEY is set,
-    # treat it as the anthropic key and make anthropic the active provider)
-    env_key = os.environ.get("ANTHROPIC_API_KEY", "")
-    if env_key and not settings["anthropic"]["api_key"]:
-        settings["anthropic"]["api_key"] = env_key
-        if settings["provider"] == "anthropic":
-            pass  # already correct
+    # Env-var overrides — backwards compat for Render environment variables
+    env_anthropic = os.environ.get("ANTHROPIC_API_KEY", "")
+    if env_anthropic and not settings["anthropic"]["api_key"]:
+        settings["anthropic"]["api_key"] = env_anthropic
+
+    env_openai = os.environ.get("OPENAI_API_KEY", "")
+    if env_openai and not settings["openai"]["api_key"]:
+        settings["openai"]["api_key"] = env_openai
 
     return settings
 

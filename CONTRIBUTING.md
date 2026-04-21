@@ -31,7 +31,7 @@ PRs without a corresponding issue may be closed if they don't align with the pro
 - Translate modes to other languages
 - Improve documentation
 - Add example CVs for different roles (in `examples/`)
-- Report bugs via [Issues](https://github.com/santifer/career-ops/issues)
+- Report bugs via [Issues](https://github.com/Punch-k/punch-resume-builder/issues)
 
 **Bigger contributions:**
 - New evaluation dimensions or scoring logic
@@ -69,5 +69,5 @@ cd dashboard && go build -o career-dashboard .
 ## Need Help?
 
 - [Join the Discord](https://discord.gg/8pRpHETxa4) — fastest way to get answers and connect with other contributors
-- [Open an issue](https://github.com/santifer/career-ops/issues)
+- [Open an issue](https://github.com/Punch-k/punch-resume-builder/issues)
 - [Read the architecture docs](docs/ARCHITECTURE.md)

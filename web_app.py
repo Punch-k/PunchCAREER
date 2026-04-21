@@ -30,7 +30,11 @@ from flask import (
 
 # ── Config ────────────────────────────────────────────────────────────────────
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "punch-career-ops-2026")
+_secret = os.environ.get("SECRET_KEY")
+if not _secret:
+    import secrets as _sec
+    _secret = _sec.token_hex(32)
+app.secret_key = _secret
 APP_PIN    = os.environ.get("APP_PIN", "")
 BASE       = Path(__file__).parent
 OUTPUT_DIR = BASE / "output"
