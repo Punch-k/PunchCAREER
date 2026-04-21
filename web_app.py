@@ -616,15 +616,18 @@ def stream_evaluate():
     mode     = request.args.get("mode", "evaluate")
     api_key  = os.environ.get("ANTHROPIC_API_KEY", "")
 
+    def _sse(payload):
+        return "data: " + json.dumps(payload) + "\n\n"
+
     def generate():
         try:
             # 1. Get JD text
             jd = text
             if url and not jd:
-                yield f"data: {json.dumps({'type':'chunk','text':'Fetching job description…\\n'})}\n\n"
+                yield _sse({"type": "chunk", "text": "Fetching job description…\n"})
                 jd = scrape_jd(url)
                 if not jd:
-                    yield f"data: {json.dumps({'type':'error','msg':'Could not scrape URL — try pasting the text instead'})}\n\n"
+                    yield _sse({"type": "error", "msg": "Could not scrape URL — try pasting the text instead"})
                     return
 
             # 2. Evaluate via Claude API
@@ -635,19 +638,13 @@ def stream_evaluate():
                 oferta    = read_file("modes/oferta.md")
                 profile   = read_file("modes/_profile.md")
 
-                system = f"""You are a career advisor evaluating job fit for Prapanch (Punch) Kokkalemada.
-
-{shared}
-
-{profile}
-
-Candidate CV:
-{cv}
-
-Evaluation instructions:
-{oferta}
-"""
-                user_msg = f"Evaluate this job posting and provide the full A-G evaluation in English:\n\n{jd}"
+                system = (
+                    "You are a career advisor evaluating job fit for Prapanch (Punch) Kokkalemada.\n\n"
+                    + shared + "\n\n" + profile
+                    + "\n\nCandidate CV:\n" + cv
+                    + "\n\nEvaluation instructions:\n" + oferta
+                )
+                user_msg = "Evaluate this job posting and provide the full A-G evaluation in English:\n\n" + jd
 
                 client = ac.Anthropic(api_key=api_key)
                 with client.messages.stream(
@@ -657,25 +654,27 @@ Evaluation instructions:
                     messages=[{"role": "user", "content": user_msg}]
                 ) as stream:
                     for chunk in stream.text_stream:
-                        yield f"data: {json.dumps({'type':'chunk','text':chunk})}\n\n"
+                        yield _sse({"type": "chunk", "text": chunk})
             else:
-                yield f"data: {json.dumps({'type':'chunk','text':'No ANTHROPIC_API_KEY set — skipping evaluation, generating resume only…\\n'})}\n\n"
+                yield _sse({"type": "chunk", "text": "No ANTHROPIC_API_KEY set — skipping evaluation, generating resume only…\n"})
 
             # 3. Generate resume (unless evaluate_only)
             if mode != "evaluate_only":
-                yield f"data: {json.dumps({'type':'chunk','text':'\\n\\n---\\nGenerating tailored resume…\\n'})}\n\n"
-                content  = tailor_for_jd(url=url, jd_text=jd)
-                slug     = re.sub(r"[^a-z0-9]+", "-", (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
-                date_str = datetime.now().strftime("%Y-%m-%d")
-                docx_path = str(OUTPUT_DIR / f"resume-{slug}-{date_str}.docx")
-                pdf_path  = build_resume(content, docx_path=docx_path, pdf=True)
-                yield f"data: {json.dumps({'type':'pdf','pdf':Path(pdf_path).name,'docx':Path(docx_path).name})}\n\n"
+                yield _sse({"type": "chunk", "text": "\n\n---\nGenerating tailored resume…\n"})
+                content   = tailor_for_jd(url=url, jd_text=jd)
+                slug      = re.sub(r"[^a-z0-9]+", "-", (url.rstrip("/").split("/")[-1] or "resume").lower())[:30]
+                date_str  = datetime.now().strftime("%Y-%m-%d")
+                docx_path = str(OUTPUT_DIR / ("resume-" + slug + "-" + date_str + ".docx"))
+                hosted    = os.environ.get("RENDER") is not None
+                pdf_path  = build_resume(content, docx_path=docx_path, pdf=not hosted)
+                pdf_name  = Path(pdf_path).name if pdf_path else None
+                yield _sse({"type": "pdf", "pdf": pdf_name, "docx": Path(docx_path).name})
 
-            yield f"data: {json.dumps({'type':'done'})}\n\n"
+            yield _sse({"type": "done"})
 
         except Exception as e:
             import traceback; traceback.print_exc()
-            yield f"data: {json.dumps({'type':'error','msg':str(e)})}\n\n"
+            yield _sse({"type": "error", "msg": str(e)})
 
     return Response(stream_with_context(generate()), mimetype="text/event-stream",
                     headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
