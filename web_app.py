@@ -129,6 +129,8 @@ def parse_pipeline():
                 "department": parts[3] if len(parts) > 3 else "",
                 "apply_by":   parts[4] if len(parts) > 4 else "",
                 "posted":     parts[5] if len(parts) > 5 else "",
+                "score":      parts[6] if len(parts) > 6 else "",
+                "reason":     parts[7] if len(parts) > 7 else "",
             })
     return urls
 
@@ -517,7 +519,6 @@ select{{cursor:pointer}}
     <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
     <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
     <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
-    <button class="nav-btn" id="nav-evaluate"   onclick="showTab('evaluate')"><span class="icon">⚡</span><span>Evaluate JD</span></button>
     <button class="nav-btn" id="nav-tracker"    onclick="showTab('tracker')"><span class="icon">📊</span><span>Tracker</span></button>
     <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
     <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
@@ -543,7 +544,7 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['dashboard','scanner','pipeline','evaluate','tracker','settings','resume','reports'];
+const TABS = ['dashboard','scanner','pipeline','tracker','settings','resume','reports'];
 let activeTab = '';
 
 function showTab(tab) {{
@@ -1208,50 +1209,81 @@ def tab_pipeline():
     urls = parse_pipeline()
 
     rows = ""
+    unscored_count = sum(1 for u in urls if not u["score"])
     for u in urls:
-        safe_url = u["url"].replace("'", "\\'")
-        display_url = u["url"][:55] + ("…" if len(u["url"]) > 55 else "")
-        company  = u["company"]  or "—"
-        title    = u["title"]    or "<span style='color:var(--muted);font-style:italic'>Unknown</span>"
-        dept     = u["department"] or "—"
-        apply_by = u["apply_by"]
-        posted   = u["posted"]
-        # apply_by badge — red if within 3 days
+        safe_url    = u["url"].replace("'", "\\'").replace('"', '&quot;')
+        safe_title  = (u["title"] or "").replace("'", "\\'")
+        safe_co     = (u["company"] or "").replace("'", "\\'")
+        display_url = u["url"][:50] + ("…" if len(u["url"]) > 50 else "")
+        company     = u["company"]  or "—"
+        title       = u["title"]    or "<em style='color:var(--muted)'>Unknown</em>"
+        dept        = u["department"] or ""
+        apply_by    = u["apply_by"]
+        posted      = u["posted"]
+        score_val   = u["score"]
+        reason      = u["reason"]
+
+        # Score badge
+        if score_val:
+            try:
+                s = int(score_val)
+                sc = "#16a34a" if s >= 70 else "#d97706" if s >= 50 else "#dc2626"
+                score_badge = (f'<span title="{reason}" style="display:inline-block;min-width:44px;text-align:center;'
+                               f'background:{sc}22;color:{sc};border:1px solid {sc}55;'
+                               f'border-radius:6px;padding:2px 8px;font-size:.82rem;font-weight:700;cursor:help">'
+                               f'{s}/100</span>')
+            except Exception:
+                score_badge = f'<span style="color:var(--muted);font-size:.78rem">{score_val}</span>'
+        else:
+            score_badge = (f'<button class="btn btn-sm btn-ghost" style="font-size:.72rem;padding:2px 8px" '
+                           f'onclick="scoreOne(\'{safe_url}\',\'{safe_title}\',\'{safe_co}\')">Score</button>')
+
+        # Apply-by badge
         if apply_by:
             try:
-                from datetime import date
-                delta = (datetime.strptime(apply_by, "%Y-%m-%d").date() - date.today()).days
+                from datetime import date as _date
+                delta = (datetime.strptime(apply_by, "%Y-%m-%d").date() - _date.today()).days
                 ab_color = "#dc2626" if delta <= 3 else "#d97706" if delta <= 7 else "#16a34a"
-                ab_badge = f'<span style="background:{ab_color}22;color:{ab_color};border-radius:4px;padding:1px 7px;font-size:.72rem;font-weight:600">{apply_by}</span>'
+                ab_badge = (f'<span style="background:{ab_color}22;color:{ab_color};border-radius:4px;'
+                            f'padding:1px 7px;font-size:.72rem;font-weight:600">{apply_by}</span>')
             except Exception:
                 ab_badge = f'<span style="font-size:.78rem;color:var(--muted)">{apply_by}</span>'
         else:
             ab_badge = '<span style="color:var(--muted);font-size:.75rem">—</span>'
 
-        posted_badge = f'<span style="background:#1e3a5f;color:#93c5fd;border-radius:4px;padding:1px 6px;font-size:.72rem">{posted}</span>' if posted else ""
+        posted_badge = (f'<span style="background:#1e3a5f;color:#93c5fd;border-radius:4px;'
+                        f'padding:1px 6px;font-size:.72rem">{posted}</span>') if posted else ""
 
-        rows += f"""<tr>
-          <td style="min-width:140px">
+        row_id = abs(hash(u['url'])) % 10**9
+        rows += f"""<tr id="pl-row-{row_id}">
+          <td style="min-width:160px">
             <div style="font-weight:600;font-size:.85rem;margin-bottom:2px">{title}</div>
-            <div style="font-size:.76rem;color:var(--muted)">{company} · {dept}</div>
+            <div style="font-size:.76rem;color:var(--muted)">{company}{(' · ' + dept) if dept else ''}</div>
             <div style="margin-top:3px;display:flex;gap:5px;flex-wrap:wrap">{posted_badge}</div>
           </td>
-          <td style="white-space:nowrap;text-align:center">{ab_badge}</td>
+          <td style="text-align:center;white-space:nowrap" id="score-cell-{row_id}">{score_badge}</td>
+          <td style="text-align:center;white-space:nowrap">{ab_badge}</td>
           <td>
-            <a href="{u['url']}" target="_blank" style="font-size:.72rem;color:#60a5fa;word-break:break-all"
-               title="{u['url']}">{display_url}</a>
+            <a href="{u['url']}" target="_blank"
+               style="font-size:.72rem;color:#60a5fa;word-break:break-all">{display_url}</a>
           </td>
           <td style="white-space:nowrap;text-align:right">
-            <button class="btn btn-sm btn-primary" onclick="evalFromPipeline('{safe_url}')" style="margin-right:4px">⚡ Eval</button>
             <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">✕</button>
           </td>
         </tr>"""
 
     empty = (
-        '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:48px;line-height:1.8">'
+        '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:48px;line-height:1.8">'
         'Pipeline is empty.<br><span style="font-size:.82rem">Scan for jobs and click '
         '<strong>+ Pipeline</strong> to add them here.</span></td></tr>'
     )
+
+    score_all_btn = ""
+    if unscored_count > 0:
+        score_all_btn = (f'<button class="btn btn-primary btn-sm" id="score-all-btn" '
+                         f'onclick="scoreAll()" style="white-space:nowrap">'
+                         f'⚡ Score all ({unscored_count})</button>')
+
     return f"""
     <div class="input-card" style="margin-bottom:16px">
       <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
@@ -1260,34 +1292,94 @@ def tab_pipeline():
           <input type="url" id="pl-url" placeholder="https://careers.company.com/jobs/…"
             onkeydown="if(event.key==='Enter')addPipeline()">
         </div>
-        <div style="min-width:140px">
+        <div style="min-width:130px">
           <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Company</label>
           <input type="text" id="pl-company" placeholder="Company name">
         </div>
-        <div style="min-width:160px">
+        <div style="min-width:150px">
           <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Job Title</label>
           <input type="text" id="pl-title" placeholder="Job title">
         </div>
-        <div style="min-width:130px">
+        <div style="min-width:120px">
           <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Department</label>
           <input type="text" id="pl-dept" placeholder="e.g. Operations">
         </div>
-        <div style="min-width:130px">
+        <div style="min-width:120px">
           <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Apply By</label>
           <input type="date" id="pl-applyby">
         </div>
         <button class="btn btn-primary" onclick="addPipeline()" style="white-space:nowrap;align-self:flex-end">+ Add</button>
       </div>
     </div>
+
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+      <span style="font-size:.82rem;color:var(--muted)">{len(urls)} job{"s" if len(urls)!=1 else ""} in pipeline
+        · Score = AI match vs your resume (0-100)</span>
+      <div style="display:flex;gap:8px">{score_all_btn}</div>
+    </div>
+    <div id="score-status" style="font-size:.78rem;color:var(--muted);min-height:16px;margin-bottom:6px"></div>
+
     <div class="tbl-wrap"><table>
       <thead><tr>
         <th>Job</th>
+        <th style="text-align:center">Score</th>
         <th style="text-align:center">Apply By</th>
         <th>URL</th>
         <th></th>
       </tr></thead>
       <tbody>{rows if rows else empty}</tbody>
-    </table></div>"""
+    </table></div>
+
+    <script>
+    async function scoreOne(url, title, company) {{
+      const cellId = 'score-cell-' + Math.abs(hashCode(url));
+      const cell = document.getElementById(cellId);
+      if (cell) cell.innerHTML = '<span style="color:var(--muted);font-size:.75rem">Scoring…</span>';
+      document.getElementById('score-status').textContent = 'Scoring: ' + (title||url) + '…';
+      try {{
+        const r = await fetch('/pipeline/score', {{
+          method: 'POST',
+          headers: {{'Content-Type':'application/json'}},
+          body: JSON.stringify({{url, title, company}})
+        }});
+        const d = await r.json();
+        if (d.score !== undefined) {{
+          const s = d.score;
+          const c = s >= 70 ? '#16a34a' : s >= 50 ? '#d97706' : '#dc2626';
+          const reason = (d.reason||'').replace(/'/g,"\'");
+          if (cell) cell.innerHTML = `<span title="${{reason}}" style="display:inline-block;min-width:44px;text-align:center;background:${{c}}22;color:${{c}};border:1px solid ${{c}}55;border-radius:6px;padding:2px 8px;font-size:.82rem;font-weight:700;cursor:help">${{s}}/100</span>`;
+          document.getElementById('score-status').textContent = (title||'Job') + ': ' + s + '/100 — ' + (d.reason||'');
+        }} else {{
+          if (cell) cell.innerHTML = '<span style="color:#dc2626;font-size:.75rem">Error</span>';
+          document.getElementById('score-status').textContent = 'Error: ' + (d.error||'unknown');
+        }}
+      }} catch(e) {{
+        if (cell) cell.innerHTML = '<span style="color:#dc2626;font-size:.75rem">Error</span>';
+        document.getElementById('score-status').textContent = 'Error: ' + e;
+      }}
+    }}
+
+    async function scoreAll() {{
+      const btn = document.getElementById('score-all-btn');
+      if (btn) btn.disabled = true;
+      // Collect all unscored rows by finding "Score" buttons
+      const scoreBtns = document.querySelectorAll('[onclick^="scoreOne"]');
+      for (const b of scoreBtns) {{
+        const m = b.getAttribute('onclick').match(/scoreOne\('([^']+)','([^']*)','([^']*)'\)/);
+        if (m) await scoreOne(m[1], m[2], m[3]);
+      }}
+      document.getElementById('score-status').textContent = 'All jobs scored.';
+      if (btn) btn.disabled = false;
+    }}
+
+    function hashCode(str) {{
+      let h = 0;
+      for (let i = 0; i < str.length; i++) {{
+        h = Math.imul(31, h) + str.charCodeAt(i) | 0;
+      }}
+      return Math.abs(h);
+    }}
+    </script>"""
 
 # ── Tab: Scanner ──────────────────────────────────────────────────────────────
 
@@ -1681,6 +1773,93 @@ def pipeline_add():
     content += entry
     p.write_text(content, encoding="utf-8")
     return jsonify(ok=True)
+
+# ── POST: pipeline score (AI match vs resume) ─────────────────────────────────
+
+@app.route("/pipeline/score", methods=["POST"])
+def pipeline_score():
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    body    = request.get_json(force=True)
+    url     = body.get("url", "").strip()
+    title   = body.get("title", "").strip()
+    company = body.get("company", "").strip()
+    if not url:
+        return jsonify(error="No URL"), 400
+
+    # Try to fetch JD text from the URL
+    jd_text = ""
+    try:
+        import requests as req
+        from bs4 import BeautifulSoup
+        resp = req.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        if resp.status_code == 200:
+            soup = BeautifulSoup(resp.text, "html.parser")
+            for tag in soup(["script", "style", "nav", "header", "footer"]):
+                tag.decompose()
+            jd_text = soup.get_text(separator=" ", strip=True)[:4000]
+    except Exception:
+        pass  # fall back to title-only scoring
+
+    cv_text = read_file("cv.md")[:3000]
+
+    if jd_text:
+        prompt = (f"You are a resume-job fit scorer. Score this resume against the job description.\n\n"
+                  f"RESUME:\n{cv_text}\n\n"
+                  f"JOB: {title} at {company}\nJOB DESCRIPTION:\n{jd_text}\n\n"
+                  f"Reply with ONLY a JSON object: {{\"score\": <integer 0-100>, \"reason\": \"<one sentence>\"}}\n"
+                  f"Score 70-100 = strong fit, 50-69 = partial fit, 0-49 = weak fit. No other text.")
+    else:
+        prompt = (f"You are a resume-job fit scorer. Score this resume against the job title.\n\n"
+                  f"RESUME:\n{cv_text}\n\n"
+                  f"JOB TITLE: {title}\nCOMPANY: {company}\n\n"
+                  f"Reply with ONLY a JSON object: {{\"score\": <integer 0-100>, \"reason\": \"<one sentence>\"}}\n"
+                  f"Score based on how well the resume background matches the role type. No other text.")
+
+    try:
+        from ai_client import load_settings, has_valid_config, stream_chat
+        settings = load_settings()
+        if not has_valid_config(settings):
+            return jsonify(error="No AI configured — go to AI Settings"), 400
+
+        full_response = ""
+        for chunk in stream_chat(settings, [{"role": "user", "content": prompt}],
+                                 max_tokens=120, temperature=0):
+            full_response += chunk
+
+        # Parse JSON from response
+        import re as _re
+        m = _re.search(r'\{[^}]+\}', full_response)
+        if not m:
+            return jsonify(error="AI did not return valid JSON", raw=full_response[:200]), 500
+        data = json.loads(m.group())
+        score  = int(data.get("score", 0))
+        reason = data.get("reason", "")
+
+        # Persist score back to pipeline.md
+        p = BASE / "data" / "pipeline.md"
+        if p.exists():
+            lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+            new_lines = []
+            for line in lines:
+                if line.strip().startswith("- [ ]") and url in line:
+                    line = line.rstrip()
+                    parts = [x.strip() for x in line[5:].strip().split("|")]
+                    # Ensure we have 8 slots
+                    while len(parts) < 8:
+                        parts.append("")
+                    parts[6] = str(score)
+                    parts[7] = reason.replace("|", "-")
+                    line = "- [ ] " + " | ".join(parts) + "\n"
+                new_lines.append(line)
+            p.write_text("".join(new_lines), encoding="utf-8")
+
+        return jsonify(score=score, reason=reason, used_jd=bool(jd_text))
+
+    except Exception as exc:
+        import traceback
+        traceback.print_exc()
+        return jsonify(error=str(exc)[:200]), 500
 
 # ── POST: pipeline remove ─────────────────────────────────────────────────────
 
