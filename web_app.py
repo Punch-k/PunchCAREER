@@ -1938,8 +1938,7 @@ Note: scoring on title only — estimate based on role type vs resume background
             return jsonify(error="No AI configured — go to AI Settings"), 400
 
         full_response = ""
-        for chunk in stream_chat(settings, [{"role": "user", "content": prompt}],
-                                 max_tokens=220, temperature=0):
+        for chunk in stream_chat("You are an ATS resume scorer. Reply only with valid JSON, no markdown.", prompt, settings):
             full_response += chunk
 
         # ── Step 4: Parse structured JSON response ────────────────────────────
