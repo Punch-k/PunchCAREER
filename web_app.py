@@ -1125,115 +1125,181 @@ def tab_pipeline():
 def tab_scanner():
     if g := gate(): return g
     count = portal_count()
-    has_portals = (BASE / "portals.yml").exists()
-    portals_note = "" if has_portals else (
-        '<div class="info-banner" style="background:#422006;border-color:#92400e;color:#fcd34d">'
-        '<strong>portals.yml not found</strong> — copy <code>templates/portals.example.yml</code> to '
-        '<code>portals.yml</code> to configure which companies to scan.</div>'
-    )
-    return f"""{portals_note}
+    return f"""
     <div class="input-card" style="margin-bottom:16px">
-      <h3>Portal Scanner</h3>
-      <p style="font-size:.85rem;color:var(--muted);margin-bottom:4px;line-height:1.7">
-        Scans <strong>{count} configured companies</strong> via Greenhouse, Ashby, and Lever APIs.
-        Matches roles against your title filter in <code>portals.yml</code>.
-        Found jobs are added to Pipeline automatically.
-      </p>
-      <p style="font-size:.78rem;color:var(--muted);margin-bottom:16px">
-        API-based scanner — works everywhere including this hosted version. No Playwright required.
-      </p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <button class="btn btn-primary" id="scan-btn" onclick="startScan()">🔍 Scan Now</button>
-        <span id="scan-status" style="font-size:.82rem;color:var(--muted)"></span>
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:14px">
+        <div>
+          <h3 style="margin:0 0 4px">Job Scanner</h3>
+          <p style="font-size:.82rem;color:var(--muted);margin:0">
+            Searches <strong>{count} companies</strong> via Greenhouse · Ashby · Lever APIs
+          </p>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <label style="font-size:.82rem;color:var(--muted)">Posted within:</label>
+          <select id="scan-hours" style="padding:6px 10px;background:var(--surface);border:1px solid var(--border);
+            border-radius:6px;color:var(--text);font-size:.85rem">
+            <option value="24" selected>Today (24h)</option>
+            <option value="48">Last 48h</option>
+            <option value="72">Last 3 days</option>
+            <option value="168">Last week</option>
+            <option value="0">All open jobs</option>
+          </select>
+          <button class="btn btn-primary" id="scan-btn" onclick="startScan()">🔍 Scan Now</button>
+        </div>
       </div>
+      <div id="scan-progress-bar" style="display:none;height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:8px">
+        <div id="scan-progress-fill" style="height:100%;background:var(--accent);width:0%;transition:width .3s"></div>
+      </div>
+      <div id="scan-status-line" style="font-size:.8rem;color:var(--muted);min-height:18px"></div>
     </div>
 
-    <div class="input-card" id="scan-results-card" style="display:none">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <h3 style="margin:0">Results <span id="scan-found-count" style="color:var(--accent)"></span></h3>
-        <button class="btn btn-sm btn-green" id="scan-add-all" onclick="addAllToPipeline()" style="display:none">
-          + Add all to Pipeline
-        </button>
+    <div id="scan-results-card" style="display:none">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;flex-wrap:wrap;gap:8px">
+        <h3 style="margin:0;font-size:.95rem">
+          Results <span id="scan-found-count" style="color:var(--accent);font-weight:700"></span>
+        </h3>
+        <div style="display:flex;gap:8px">
+          <button class="btn btn-ghost btn-sm" onclick="evaluateAllJobs()" id="eval-all-btn" style="display:none">
+            ⚡ Evaluate all
+          </button>
+          <button class="btn btn-sm" style="background:#166534;color:#86efac;border:none"
+            onclick="addAllToPipeline()" id="scan-add-all" style="display:none">
+            + Add all to Pipeline
+          </button>
+        </div>
       </div>
       <div id="scan-results-list"></div>
     </div>
 
-    <div class="input-card">
-      <div style="font-size:.78rem;color:var(--muted);margin-bottom:8px">Log</div>
-      <div class="stream-box" id="scan-log" style="min-height:100px;max-height:300px">
-        Ready. Click "Scan Now" to start…
-      </div>
+    <div id="scan-errors-card" style="display:none;margin-top:12px">
+      <details>
+        <summary style="font-size:.78rem;color:var(--muted);cursor:pointer">
+          Show errors / companies that failed (<span id="err-count">0</span>)
+        </summary>
+        <div id="scan-errors-list" style="margin-top:8px;font-size:.77rem;color:var(--muted);
+          font-family:monospace;white-space:pre-wrap;max-height:200px;overflow-y:auto"></div>
+      </details>
     </div>
 
     <script>
     let _scanJobs = [];
+    let _scanErrors = [];
+    let _scanTotal = 0;
+    let _scanDone = 0;
 
     function startScan() {{
       const btn = document.getElementById('scan-btn');
+      const hours = document.getElementById('scan-hours').value;
       btn.disabled = true;
-      document.getElementById('scan-status').textContent = 'Scanning…';
-      document.getElementById('scan-results-card').style.display = 'none';
-      document.getElementById('scan-add-all').style.display = 'none';
-      document.getElementById('scan-found-count').textContent = '';
-      document.getElementById('scan-results-list').innerHTML = '';
-      const log = document.getElementById('scan-log');
-      log.textContent = 'Starting scan…\\n';
-      _scanJobs = [];
+      _scanJobs = []; _scanErrors = []; _scanTotal = 0; _scanDone = 0;
 
-      const es = new EventSource('/stream/scan');
+      document.getElementById('scan-results-card').style.display = 'none';
+      document.getElementById('scan-errors-card').style.display = 'none';
+      document.getElementById('scan-results-list').innerHTML = '';
+      document.getElementById('scan-errors-list').textContent = '';
+      document.getElementById('scan-found-count').textContent = '';
+      document.getElementById('scan-add-all').style.display = 'none';
+      document.getElementById('eval-all-btn').style.display = 'none';
+      document.getElementById('scan-progress-bar').style.display = 'block';
+      document.getElementById('scan-progress-fill').style.width = '0%';
+      document.getElementById('scan-status-line').textContent = 'Starting…';
+
+      const es = new EventSource('/stream/scan?hours=' + hours);
       es.onmessage = e => {{
         const d = JSON.parse(e.data);
+
         if (d.type === 'start') {{
-          log.textContent += 'Scanning ' + d.total + ' companies (' + d.skipped + ' websearch-only skipped)\\n';
+          _scanTotal = d.total;
+          document.getElementById('scan-status-line').textContent =
+            'Scanning ' + d.total + ' companies · filter: ' + d.hours_filter;
+
         }} else if (d.type === 'progress') {{
-          log.textContent += '  → ' + d.company + ' [' + d.method + ']\\n';
-          log.scrollTop = log.scrollHeight;
+          _scanDone++;
+          const pct = _scanTotal ? Math.round((_scanDone / _scanTotal) * 100) : 0;
+          document.getElementById('scan-progress-fill').style.width = pct + '%';
+          document.getElementById('scan-status-line').textContent =
+            '[' + _scanDone + '/' + _scanTotal + '] ' + d.company + '…';
+
         }} else if (d.type === 'found') {{
           _scanJobs.push(d);
-          const list = document.getElementById('scan-results-list');
-          const safeUrl = d.url.replace(/'/g, "\\\\'");
-          list.innerHTML += '<div style="padding:10px 0;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">'
-            + '<div><div style="font-weight:500;font-size:.88rem">' + d.title + '</div>'
-            + '<div style="font-size:.77rem;color:var(--muted);margin-top:2px">' + d.company + ' · ' + (d.location||'Remote') + ' · <span style="color:#a78bfa">' + d.source + '</span></div></div>'
-            + '<div style="display:flex;gap:6px;flex-shrink:0">'
-            + '<a href="' + d.url + '" target="_blank" class="btn btn-sm btn-ghost" style="text-decoration:none">View</a>'
-            + '<button class="btn btn-sm btn-green" onclick="addJobToPipeline(\\'' + safeUrl + '\\')">+ Pipeline</button>'
-            + '</div></div>';
+          _renderJob(d);
           document.getElementById('scan-results-card').style.display = 'block';
-          document.getElementById('scan-found-count').textContent = '(' + _scanJobs.length + ' found)';
-          document.getElementById('scan-add-all').style.display = _scanJobs.length > 1 ? 'inline-block' : 'none';
-        }} else if (d.type === 'done') {{
-          log.textContent += '    ' + d.company + ': ' + d.found + ' match' + (d.found===1?'':'es') + '\\n';
+          document.getElementById('scan-found-count').textContent = _scanJobs.length + ' found';
+          if (_scanJobs.length > 1) {{
+            document.getElementById('scan-add-all').style.display = 'inline-block';
+            document.getElementById('eval-all-btn').style.display = 'inline-block';
+          }}
+
         }} else if (d.type === 'error') {{
-          log.textContent += '  ✗ ' + d.company + ': ' + d.msg + '\\n';
+          _scanErrors.push(d);
+          document.getElementById('err-count').textContent = _scanErrors.length;
+          document.getElementById('scan-errors-list').textContent += '✗ ' + d.company + ': ' + d.msg + '\\n';
+          document.getElementById('scan-errors-card').style.display = 'block';
+
         }} else if (d.type === 'summary') {{
-          log.textContent += '\\nDone. ' + d.total_found + ' job' + (d.total_found===1?'':'s') + ' found across ' + d.companies_scanned + ' companies.\\n';
-          document.getElementById('scan-status').textContent = d.total_found + ' jobs found';
+          document.getElementById('scan-progress-fill').style.width = '100%';
+          const label = d.total_found === 0
+            ? 'No matching jobs found in this time window — try "Last 48h" or "All open jobs"'
+            : d.total_found + ' job' + (d.total_found===1?'':'s') + ' found across ' + d.companies_scanned + ' companies';
+          document.getElementById('scan-status-line').textContent = label;
           btn.disabled = false;
           es.close();
-          log.scrollTop = log.scrollHeight;
         }}
       }};
       es.onerror = () => {{
-        log.textContent += '\\n[Connection closed]\\n';
+        document.getElementById('scan-status-line').textContent = 'Connection closed.';
         btn.disabled = false;
-        document.getElementById('scan-status').textContent = '';
         es.close();
       }};
     }}
 
+    function _renderJob(d) {{
+      const list = document.getElementById('scan-results-list');
+      const safeUrl = encodeURIComponent(d.url);
+      const postedBadge = d.posted
+        ? '<span style="background:#1e3a5f;color:#93c5fd;border-radius:4px;padding:1px 6px;font-size:.72rem">' + d.posted + '</span>'
+        : '';
+      const sourceBadge = '<span style="background:#2d1b4e;color:#c4b5fd;border-radius:4px;padding:1px 6px;font-size:.72rem">' + d.source + '</span>';
+      list.insertAdjacentHTML('beforeend',
+        '<div style="padding:12px 0;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">'
+        + '<div style="flex:1;min-width:0">'
+        + '<div style="font-weight:600;font-size:.88rem;margin-bottom:4px">' + d.title + '</div>'
+        + '<div style="font-size:.78rem;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap">'
+        + '<span>' + d.company + '</span>'
+        + '<span>·</span><span>' + (d.location || 'Location TBD') + '</span>'
+        + '<span>·</span>' + postedBadge + sourceBadge
+        + '</div></div>'
+        + '<div style="display:flex;gap:6px;flex-shrink:0;align-items:center">'
+        + '<a href="' + d.url + '" target="_blank" class="btn btn-sm btn-ghost" style="text-decoration:none">View</a>'
+        + '<button class="btn btn-sm" style="background:var(--accent);color:#fff;border:none" '
+        + 'onclick="evaluateJob(decodeURIComponent(\\'' + safeUrl + '\\'))">⚡ Evaluate</button>'
+        + '</div></div>'
+      );
+    }}
+
+    function evaluateJob(url) {{
+      document.getElementById('ev-url').value = url;
+      document.getElementById('ev-mode').value = 'evaluate_only';
+      showTab('evaluate');
+      setTimeout(startEval, 300);
+    }}
+
+    function evaluateAllJobs() {{
+      if (!_scanJobs.length) return;
+      // Navigate to evaluate tab with first job; user can queue the rest
+      evaluateJob(_scanJobs[0].url);
+    }}
+
     async function addJobToPipeline(url) {{
-      const r = await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url}})}});
-      const d = await r.json();
-      if (d.ok) alert('Added to pipeline: ' + url.slice(0,60));
+      await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url}})}});
     }}
 
     async function addAllToPipeline() {{
       for (const job of _scanJobs) {{
         await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url:job.url}})}});
       }}
-      alert(_scanJobs.length + ' jobs added to pipeline.');
-      showTab('pipeline');
+      document.getElementById('scan-status-line').textContent = _scanJobs.length + ' jobs added to Pipeline.';
+      setTimeout(() => showTab('pipeline'), 800);
     }}
     </script>"""
 
@@ -1451,6 +1517,10 @@ def stream_scan():
         )
 
     portals_path = str(BASE / "portals.yml")
+    try:
+        posted_within_hours = int(request.args.get("hours", 24))
+    except ValueError:
+        posted_within_hours = 24
 
     def _sse(payload):
         return "data: " + json.dumps(payload) + "\n\n"
@@ -1458,17 +1528,8 @@ def stream_scan():
     def generate():
         try:
             from py_scanner import scan_all
-            for event in scan_all(portals_path):
+            for event in scan_all(portals_path, posted_within_hours=posted_within_hours):
                 yield _sse(event)
-                # Also add found jobs to pipeline automatically
-                if event.get("type") == "found" and event.get("url"):
-                    try:
-                        p = BASE / "data" / "pipeline.md"
-                        existing = p.read_text(encoding="utf-8") if p.exists() else "# Pipeline — Pending URLs\n\n"
-                        if event["url"] not in existing:
-                            p.write_text(existing + f"- [ ] {event['url']}\n", encoding="utf-8")
-                    except Exception:
-                        pass
         except Exception as exc:
             yield _sse({"type": "error", "company": "scanner", "msg": str(exc)})
             yield _sse({"type": "summary", "total_found": 0, "companies_scanned": 0})
