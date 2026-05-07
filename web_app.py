@@ -522,6 +522,7 @@ select{{cursor:pointer}}
     <button class="nav-btn" id="nav-tracker"    onclick="showTab('tracker')"><span class="icon">📊</span><span>Tracker</span></button>
     <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
     <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
+    <button class="nav-btn" id="nav-cvmd"       onclick="showTab('cvmd')"><span class="icon">✏️</span><span>My CV</span></button>
     <button class="nav-btn" id="nav-reports"    onclick="showTab('reports')"><span class="icon">📁</span><span>Reports</span></button>
   </nav>
   <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
@@ -544,7 +545,7 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['dashboard','scanner','pipeline','tracker','settings','resume','reports'];
+const TABS = ['dashboard','scanner','pipeline','tracker','settings','resume','cvmd','reports'];
 let activeTab = '';
 
 function showTab(tab) {{
@@ -554,7 +555,7 @@ function showTab(tab) {{
     dashboard:'Dashboard', evaluate:'Evaluate Job Description',
     resume:'Resume Builder', tracker:'Application Tracker',
     reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Portal Scanner',
-    settings:'AI Provider Settings'
+    settings:'AI Provider Settings', cvmd:'My CV'
   }};
   document.getElementById('page-title').textContent = titles[tab] || tab;
   loadTab(tab);
@@ -896,8 +897,23 @@ def tab_dashboard():
 
     pipe_count = pipeline_url_count()
 
+    # Count unscored pipeline jobs
+    pipeline_jobs = parse_pipeline()
+    unscored = [j for j in pipeline_jobs if not j.get("score")]
+    unscored_count = len(unscored)
+
+    if unscored_count > 0:
+        cta_tile = f"""
+      <div style="background:#1e3a5f;border:1px solid #3b82f6;border-radius:10px;padding:18px 20px;cursor:pointer"
+           onclick="showTab('pipeline')">
+        <div style="font-size:2rem;font-weight:700;color:#60a5fa">{unscored_count}</div>
+        <div style="font-size:.8rem;color:#93c5fd;margin-top:4px">Unscored jobs → Score now</div>
+      </div>"""
+    else:
+        cta_tile = ""
+
     stat_tiles = f"""
-    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:20px">
       <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
         <div style="font-size:2rem;font-weight:700;color:var(--accent)">{jobs_found_num}</div>
         <div style="font-size:.8rem;color:var(--muted);margin-top:4px">{jobs_found_sub}</div>
@@ -910,6 +926,7 @@ def tab_dashboard():
         <div style="font-size:2rem;font-weight:700;color:var(--yellow)">{pipe_count}</div>
         <div style="font-size:.8rem;color:var(--muted);margin-top:4px">In pipeline</div>
       </div>
+      {cta_tile}
     </div>"""
 
     # ── Recent Applied / Active jobs ──────────────────────────────────────────
@@ -1218,6 +1235,56 @@ def tab_tracker():
 
 # ── Tab: Reports ──────────────────────────────────────────────────────────────
 
+@app.route("/tab/cvmd")
+def tab_cvmd():
+    if g := gate(): return g
+    content = read_file("cv.md")
+    char_count = len(content)
+    return f"""
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;flex-wrap:wrap;gap:10px">
+      <div>
+        <h3 style="margin:0 0 4px">My CV <span style="font-size:.75rem;color:var(--muted);font-weight:400">— source of truth for all resume generation</span></h3>
+        <p style="font-size:.78rem;color:var(--muted);margin:0">{char_count:,} characters · Edit here to update what gets tailored into every resume</p>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-primary" onclick="saveCvMd()">💾 Save</button>
+        <span id="cv-save-msg" style="font-size:.8rem;color:var(--green);display:none;align-self:center">✅ Saved</span>
+      </div>
+    </div>
+    <textarea id="cvmd-editor" spellcheck="false"
+      style="width:100%;height:calc(100vh - 220px);background:var(--surface);border:1px solid var(--border);
+             border-radius:8px;color:var(--text);font-family:monospace;font-size:.82rem;padding:14px;
+             resize:vertical;line-height:1.6;tab-size:2"
+    >{content}</textarea>
+    <script>
+    async function saveCvMd() {{
+      const text = document.getElementById('cvmd-editor').value;
+      const r = await fetch('/api/cvmd', {{
+        method: 'POST',
+        headers: {{'Content-Type': 'application/json'}},
+        body: JSON.stringify({{content: text}})
+      }});
+      const d = await r.json();
+      const msg = document.getElementById('cv-save-msg');
+      if (d.ok) {{
+        msg.style.display = 'inline';
+        setTimeout(() => msg.style.display = 'none', 2500);
+      }}
+    }}
+    document.getElementById('cvmd-editor').addEventListener('keydown', e => {{
+      if ((e.ctrlKey || e.metaKey) && e.key === 's') {{ e.preventDefault(); saveCvMd(); }}
+    }});
+    </script>"""
+
+@app.route("/api/cvmd", methods=["POST"])
+def api_cvmd():
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    content = request.get_json(force=True).get("content", "")
+    p = BASE / "cv.md"
+    p.write_text(content, encoding="utf-8")
+    return jsonify(ok=True)
+
 @app.route("/tab/reports")
 def tab_reports():
     if g := gate(): return g
@@ -1263,8 +1330,8 @@ def tab_pipeline():
     unscored_count = sum(1 for u in urls if not u["score"])
     for u in urls:
         safe_url    = u["url"].replace("'", "\\'").replace('"', '&quot;')
-        safe_title  = (u["title"] or "").replace("'", "\\'")
-        safe_co     = (u["company"] or "").replace("'", "\\'")
+        safe_title  = (u["title"] or "").replace("'", "\\'").replace('"', '')[:60]
+        safe_co     = (u["company"] or "").replace("'", "\\'").replace('"', '')[:40]
         display_url = u["url"][:50] + ("…" if len(u["url"]) > 50 else "")
         company     = u["company"]  or "—"
         title       = u["title"]    or "<em style='color:var(--muted)'>Unknown</em>"
@@ -1319,6 +1386,8 @@ def tab_pipeline():
                style="font-size:.72rem;color:#60a5fa;word-break:break-all">{display_url}</a>
           </td>
           <td style="white-space:nowrap;text-align:right">
+            <button class="btn btn-sm btn-primary" onclick="tailorResume('{safe_url}','{safe_title}','{safe_co}')" style="margin-right:4px">📄 Resume</button>
+            <button class="btn btn-sm" onclick="markApplied('{safe_url}','{safe_co}','{safe_title}')" style="background:#166534;color:#86efac;border:none;margin-right:4px">✓ Applied</button>
             <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">✕</button>
           </td>
         </tr>
@@ -1443,13 +1512,14 @@ def tab_pipeline():
     async function scoreAll() {{
       const btn = document.getElementById('score-all-btn');
       if (btn) btn.disabled = true;
-      // Collect all unscored rows by finding "Score" buttons
-      const scoreBtns = document.querySelectorAll('[onclick^="scoreOne"]');
-      for (const b of scoreBtns) {{
+      const scoreBtns = Array.from(document.querySelectorAll('[onclick^="scoreOne"]'));
+      document.getElementById('score-status').textContent = 'Scoring ' + scoreBtns.length + ' jobs in parallel…';
+      const tasks = scoreBtns.map(b => {{
         const m = b.getAttribute('onclick').match(/scoreOne\('([^']+)','([^']*)','([^']*)'\)/);
-        if (m) await scoreOne(m[1], m[2], m[3]);
-      }}
-      document.getElementById('score-status').textContent = 'All jobs scored.';
+        return m ? scoreOne(m[1], m[2], m[3]) : Promise.resolve();
+      }});
+      await Promise.all(tasks);
+      document.getElementById('score-status').textContent = 'All ' + scoreBtns.length + ' jobs scored.';
       if (btn) btn.disabled = false;
     }}
 
@@ -1459,6 +1529,32 @@ def tab_pipeline():
         h = Math.imul(31, h) + str.charCodeAt(i) | 0;
       }}
       return Math.abs(h);
+    }}
+
+    async function tailorResume(url, title, company) {{
+      showTab('resume');
+      await new Promise(r => setTimeout(r, 400));
+      const urlEl = document.getElementById('resume-url');
+      if (urlEl) {{ urlEl.value = url; }}
+      const urlTabBtn = document.querySelector('#rb-tabs button[data-tab="url"]');
+      if (urlTabBtn) urlTabBtn.click();
+      const buildBtn = document.getElementById('resume-build-btn');
+      if (buildBtn) buildBtn.click();
+    }}
+
+    async function markApplied(url, company, title) {{
+      const r = await fetch('/pipeline/mark-applied', {{
+        method: 'POST',
+        headers: {{'Content-Type': 'application/json'}},
+        body: JSON.stringify({{url, company, title}})
+      }});
+      const d = await r.json();
+      if (d.ok) {{
+        const rowId = Math.abs(hashCode(url)) % 1000000000;
+        const row = document.getElementById('pl-row-' + rowId);
+        if (row) row.style.opacity = '0.4';
+        document.getElementById('score-status').textContent = '✓ Marked as Applied: ' + (title || company);
+      }}
     }}
     </script>"""
 
@@ -1481,9 +1577,9 @@ def tab_scanner():
           <label style="font-size:.82rem;color:var(--muted)">Posted within:</label>
           <select id="scan-hours" style="padding:6px 10px;background:var(--surface);border:1px solid var(--border);
             border-radius:6px;color:var(--text);font-size:.85rem">
-            <option value="24" selected>Today (24h)</option>
+            <option value="24">Today (24h)</option>
             <option value="48">Last 48h</option>
-            <option value="72">Last 3 days</option>
+            <option value="72" selected>Last 3 days</option>
             <option value="168">Last week</option>
             <option value="0">All open jobs</option>
           </select>
@@ -1992,6 +2088,31 @@ def pipeline_remove():
         lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
         lines = [ln for ln in lines if url_to_remove not in ln]
         p.write_text("".join(lines), encoding="utf-8")
+    return jsonify(ok=True)
+
+@app.route("/pipeline/mark-applied", methods=["POST"])
+def pipeline_mark_applied():
+    if pin_required():
+        return jsonify(error="Not authorised"), 403
+    body    = request.get_json(force=True)
+    url     = body.get("url", "").strip()
+    company = body.get("company", "").strip()
+    title   = body.get("title", "").strip()
+    if not url:
+        return jsonify(ok=False, error="No URL"), 400
+
+    # Write to applications.md tracker
+    p = BASE / "data" / "applications.md"
+    content = p.read_text(encoding="utf-8") if p.exists() else ""
+    # Skip if already exists
+    if company and company in content and title and title[:20] in content:
+        return jsonify(ok=True, duplicate=True)
+    date_str = datetime.now().strftime("%Y-%m-%d")
+    # Count existing rows for sequential number
+    existing = len([l for l in content.splitlines() if l.startswith("|") and not l.startswith("| #") and not l.startswith("|---")])
+    num = existing + 1
+    row = f"| {num} | {date_str} | {company[:30]} | {title[:50]} | — | Applied | ❌ | — | From pipeline |\n"
+    p.write_text(content + row, encoding="utf-8")
     return jsonify(ok=True)
 
 # ── GET: reports read ─────────────────────────────────────────────────────────
