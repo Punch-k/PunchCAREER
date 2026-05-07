@@ -1145,6 +1145,7 @@ def tab_scanner():
             <option value="0">All open jobs</option>
           </select>
           <button class="btn btn-primary" id="scan-btn" onclick="startScan()">🔍 Scan Now</button>
+          <button class="btn btn-ghost btn-sm" onclick="runScanDebug()" title="Test API connectivity">🛠 Debug</button>
         </div>
       </div>
       <div id="scan-progress-bar" style="display:none;height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:8px">
@@ -1300,6 +1301,24 @@ def tab_scanner():
       }}
       document.getElementById('scan-status-line').textContent = _scanJobs.length + ' jobs added to Pipeline.';
       setTimeout(() => showTab('pipeline'), 800);
+    }}
+
+    async function runScanDebug() {{
+      document.getElementById('scan-status-line').textContent = 'Running API connectivity test…';
+      try {{
+        const r = await fetch('/api/scan-test');
+        const d = await r.json();
+        let msg = 'portals.yml exists: ' + d.portals_exists + ' | ';
+        for (const [name, info] of Object.entries(d.greenhouse_test)) {{
+          if (info.error) msg += name + ': ERROR(' + info.error + ') ';
+          else msg += name + ': HTTP ' + info.status + ', ' + info.total_jobs + ' total jobs ';
+        }}
+        document.getElementById('scan-status-line').textContent = msg;
+        console.log('Scan debug:', d);
+        alert('Debug result (also in console):\\n\\n' + msg + '\\n\\nSample DoorDash titles: ' + JSON.stringify((d.greenhouse_test.DoorDash||{{}}).sample));
+      }} catch(e) {{
+        document.getElementById('scan-status-line').textContent = 'Debug failed: ' + e;
+      }}
     }}
     </script>"""
 
@@ -1506,6 +1525,27 @@ def reports_read():
     html = render_markdown(md)
     return jsonify(html=html)
 
+# ── GET: Scanner quick-test (one company, raw JSON) ──────────────────────────
+
+@app.route("/api/scan-test")
+def scan_test():
+    """Hit one Greenhouse endpoint directly and return raw result — for debugging."""
+    import requests as req
+    results = {}
+    slugs = [("doordashusa", "DoorDash"), ("instacart", "Instacart"), ("stripe", "Stripe")]
+    for slug, name in slugs:
+        url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
+        try:
+            r = req.get(url, timeout=10, headers={"User-Agent": "punch-resume-builder/1.0"})
+            jobs = r.json().get("jobs", []) if r.status_code == 200 else []
+            results[name] = {"status": r.status_code, "total_jobs": len(jobs),
+                             "sample": [j.get("title") for j in jobs[:5]]}
+        except Exception as e:
+            results[name] = {"error": str(e)}
+    portals_path = str(BASE / "portals.yml")
+    portals_exists = (BASE / "portals.yml").exists()
+    return jsonify(portals_exists=portals_exists, portals_path=portals_path, greenhouse_test=results)
+
 # ── SSE: Scanner ──────────────────────────────────────────────────────────────
 
 @app.route("/stream/scan")
@@ -1526,12 +1566,15 @@ def stream_scan():
         return "data: " + json.dumps(payload) + "\n\n"
 
     def generate():
+        # Send a keepalive comment immediately so the client knows the connection is live
+        yield ": connected\n\n"
         try:
             from py_scanner import scan_all
             for event in scan_all(portals_path, posted_within_hours=posted_within_hours):
                 yield _sse(event)
         except Exception as exc:
-            yield _sse({"type": "error", "company": "scanner", "msg": str(exc)})
+            import traceback
+            yield _sse({"type": "error", "company": "scanner", "msg": str(exc) + " | " + traceback.format_exc()[-300:]})
             yield _sse({"type": "summary", "total_found": 0, "companies_scanned": 0})
 
     return Response(
