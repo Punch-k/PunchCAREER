@@ -655,47 +655,65 @@ function startEval() {{
 
 // ── Resume builder ────────────────────────────────────────────────────────────
 async function buildResume() {{
-  const url  = document.getElementById('rb-url')?.value.trim() || '';
-  const text = document.getElementById('rb-text')?.value.trim() || '';
-  if (!url && !text) {{ alert('Paste a job URL or description first.'); return; }}
-
   const btn = document.getElementById('rb-btn');
   btn.disabled = true;
-  const status = document.getElementById('rb-status');
-  status.style.display = 'block';
-  status.innerHTML = '<span class="spin"></span> Building resume…';
-  document.getElementById('rb-downloads').style.display = 'none';
+  btn.textContent = '⏳ Building…';
+  document.getElementById('resume-results').style.display = 'none';
+
+  const url  = document.getElementById('rb-url')?.value.trim() || '';
+  const jd   = document.getElementById('rb-text')?.value.trim() || '';
+  if (!url && !jd) {{
+    alert('Paste a job URL or description first.');
+    btn.disabled = false;
+    btn.textContent = '📄 Build Resume';
+    return;
+  }}
 
   try {{
     const r = await fetch('/generate', {{
       method: 'POST',
       headers: {{'Content-Type': 'application/json'}},
-      body: JSON.stringify({{url, jd_text: text}})
+      body: JSON.stringify({{url, jd_text: jd}})
     }});
     const d = await r.json();
     if (d.error) {{
-      status.innerHTML = '❌ ' + d.error;
+      alert('❌ ' + d.error);
     }} else {{
-      status.innerHTML = '✅ Resume ready for ' + (d.company || 'the role');
-      const dl = document.getElementById('rb-downloads');
-      dl.style.display = 'flex';
-      const pdfBtn = document.getElementById('rb-dl-pdf');
-      const docxBtn = document.getElementById('rb-dl-docx');
-      if (d.pdf_file && !HOSTED) {{
-        pdfBtn.href = '/download?file='+encodeURIComponent(d.pdf_file);
-        pdfBtn.style.display = 'inline-flex';
-      }} else {{
-        pdfBtn.style.display = 'none';
-      }}
+      document.getElementById('resume-results').style.display = 'block';
+
+      const archetypeMap = {{
+        supply_chain: '🏭 Supply Chain',
+        ops_manager:  '⚙️ Operations',
+        consulting:   '📊 Consulting',
+        analyst:      '📈 Analyst'
+      }};
+      document.getElementById('resume-archetype').textContent =
+        archetypeMap[d.archetype] || '🎯 ' + (d.archetype || 'General');
+
+      const pct = d.coverage_pct || 0;
+      const fill = document.getElementById('resume-coverage-fill');
+      fill.style.width = pct + '%';
+      fill.style.background = pct >= 70 ? '#16a34a' : pct >= 50 ? '#d97706' : '#dc2626';
+      document.getElementById('resume-coverage-pct').textContent = pct + '%';
+
+      const chip = (k, bg, fg) =>
+        `<span style="background:${{bg}};color:${{fg}};border-radius:4px;padding:2px 8px;font-size:.75rem">${{k}}</span>`;
+      document.getElementById('resume-matched').innerHTML =
+        (d.matched || []).map(k => chip(k, '#14532d', '#86efac')).join(' ');
+      document.getElementById('resume-missing').innerHTML =
+        (d.missing || []).map(k => chip(k, '#450a0a', '#fca5a5')).join(' ');
+
+      const dlLink = document.getElementById('resume-download');
       if (d.docx_file) {{
-        docxBtn.href = '/download?file='+encodeURIComponent(d.docx_file);
-        docxBtn.style.display = 'inline-flex';
+        dlLink.href = '/download?file=' + encodeURIComponent(d.docx_file);
+        dlLink.style.display = 'inline-flex';
       }}
     }}
   }} catch(e) {{
-    status.innerHTML = '❌ Request failed: ' + e.message;
+    alert('❌ Request failed: ' + e.message);
   }}
   btn.disabled = false;
+  btn.textContent = '📄 Build Resume';
 }}
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
@@ -1081,10 +1099,13 @@ def tab_resume():
         )
     return f"""{hosted_note}
     <div class="input-card">
-      <h3>Generate Tailored Resume</h3>
-      <div class="tabs" id="resume-tabs">
+      <h3>📄 Resume Builder</h3>
+      <p style="color:var(--muted);margin:0 0 14px;font-size:.88rem">
+        Paste a job description or URL to generate a tailored, ATS-optimised resume.
+      </p>
+      <div class="tabs" id="rb-tabs">
         <button class="tab active" onclick="switchInput('rb','url')">🔗 Job URL</button>
-        <button class="tab" onclick="switchInput('rb','text')">📋 Paste Text</button>
+        <button class="tab" onclick="switchInput('rb','text')">📋 Paste JD</button>
       </div>
       <div id="rb-panel-url">
         <label>Job posting URL</label>
@@ -1100,12 +1121,42 @@ def tab_resume():
       </button>
     </div>
 
-    <div id="rb-status" style="display:none;padding:12px 16px;background:var(--surface);
-      border:1px solid var(--border);border-radius:8px;font-size:.88rem;margin-bottom:12px"></div>
+    <div id="resume-results" style="display:none;margin-top:16px">
+      <div class="input-card" style="padding:20px">
+        <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px">
+          <span style="color:var(--muted);font-size:.82rem">🎯 Archetype</span>
+          <span id="resume-archetype" style="background:var(--accent);color:white;border-radius:6px;
+            padding:3px 12px;font-size:.82rem;font-weight:600"></span>
+        </div>
 
-    <div class="dl-row" id="rb-downloads" style="display:none">
-      <a class="dl-btn dl-pdf"  id="rb-dl-pdf"  download>⬇ Download PDF</a>
-      <a class="dl-btn dl-docx" id="rb-dl-docx" download>⬇ Download DOCX</a>
+        <div style="margin-bottom:16px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+            <span style="font-size:.82rem;color:var(--muted)">ATS Match</span>
+            <span id="resume-coverage-pct" style="font-weight:700;font-size:.9rem">0%</span>
+          </div>
+          <div style="background:var(--border);border-radius:4px;height:8px">
+            <div id="resume-coverage-fill" style="height:100%;border-radius:4px;width:0%;transition:width .5s"></div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:12px">
+          <div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">✅ Matched</div>
+          <div id="resume-matched" style="display:flex;flex-wrap:wrap;gap:4px"></div>
+        </div>
+
+        <div style="margin-bottom:18px">
+          <div style="font-size:.78rem;color:var(--muted);margin-bottom:6px">❌ Missing</div>
+          <div id="resume-missing" style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px"></div>
+          <div style="font-size:.75rem;color:var(--muted)">→ Add these to your cv.md to improve your score</div>
+        </div>
+
+        <div style="display:flex;gap:10px">
+          <a id="resume-download" class="btn btn-primary" download style="display:none;text-decoration:none">
+            ⬇ Download DOCX
+          </a>
+          <button class="btn" onclick="buildResume()" style="color:var(--muted)">🔄 Regenerate</button>
+        </div>
+      </div>
     </div>"""
 
 # ── Tab: Tracker ──────────────────────────────────────────────────────────────
@@ -1772,7 +1823,15 @@ def generate_resume():
                 company = slug2[:40]
 
         docx_name = Path(docx_path).name
-        return jsonify(pdf_file=pdf_name, docx_file=docx_name, company=company, role="")
+        return jsonify(
+            pdf_file=pdf_name,
+            docx_file=docx_name,
+            company=company,
+            coverage_pct=content.get("coverage_pct", 0),
+            matched=content.get("matched_keywords", []),
+            missing=content.get("missing_keywords", []),
+            archetype=content.get("archetype", ""),
+        )
 
     except Exception as exc:
         import traceback

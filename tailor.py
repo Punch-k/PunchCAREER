@@ -22,6 +22,61 @@ from content.base import (
     SKILL_POOL, BULLETS, ROLES,
 )
 
+# ── archetype registry ────────────────────────────────────────────────────────
+
+ARCHETYPES = {
+    "supply_chain": {
+        "signals": ["supply chain", "s&op", "demand planning", "inventory", "procurement",
+                    "sourcing", "fulfillment", "logistics", "ibp", "replenishment",
+                    "vendor", "forecasting"],
+        "skill_priority": ["sop", "forecasting", "sourcing", "process_design",
+                           "data_synthesis", "stakeholder", "dashboard", "prog_mgmt"],
+        "bullet_limits": {"ward_tires": 4, "six_flags": 2, "msu_ga": 2, "fiverr": 1},
+        "frame": "supply chain and operations professional",
+    },
+    "ops_manager": {
+        "signals": ["operations manager", "operations analyst", "biz ops", "business operations",
+                    "program manager", "process improvement", "continuous improvement",
+                    "chief of staff"],
+        "skill_priority": ["prog_mgmt", "process_design", "stakeholder", "dashboard",
+                           "data_synthesis", "comms", "data_viz", "people_dev"],
+        "bullet_limits": {"six_flags": 3, "ward_tires": 3, "msu_ga": 2, "fiverr": 1},
+        "frame": "operations and program management professional",
+    },
+    "consulting": {
+        "signals": ["consultant", "consulting", "strategy", "associate", "analyst",
+                    "advisory", "management consulting", "business analyst", "corporate strategy"],
+        "skill_priority": ["data_synthesis", "comms", "fin_model", "stakeholder",
+                           "process_design", "dashboard", "prog_mgmt", "biz_dev"],
+        "bullet_limits": {"msu_ga": 3, "six_flags": 3, "ward_tires": 3, "fiverr": 1},
+        "frame": "strategy and management consulting professional",
+    },
+    "analyst": {
+        "signals": ["analyst", "data analyst", "business analyst", "planning analyst",
+                    "financial analyst", "operations analyst", "reporting", "insights",
+                    "bi analyst"],
+        "skill_priority": ["data_viz", "data_synthesis", "dashboard", "fin_model",
+                           "forecasting", "process_design", "stakeholder", "prog_mgmt"],
+        "bullet_limits": {"six_flags": 3, "ward_tires": 3, "msu_ga": 2, "fiverr": 2},
+        "frame": "data and business analytics professional",
+    },
+}
+
+# Vocabulary substitution map: (candidate_term, jd_term) pairs
+_VOCAB_MAP = [
+    ("inventory management",    "demand planning"),
+    ("inventory",               "demand planning"),
+    ("cost reduction",          "cost optimization"),
+    ("team coordination",       "cross-functional stakeholder management"),
+    ("vendor consolidation",    "strategic sourcing"),
+    ("vendor",                  "supplier"),
+    ("carrying costs",          "inventory carrying costs"),
+    ("labor strategy",          "workforce optimization"),
+    ("dashboard",               "reporting dashboard"),
+    ("process improvements",    "process optimization"),
+    ("process improvement",     "process optimization"),
+]
+
 # ── scraper ───────────────────────────────────────────────────────────────────
 
 HEADERS = {
@@ -283,6 +338,33 @@ def find_msu_alumni(company: str) -> dict:
     }
 
 
+# ── archetype helpers ─────────────────────────────────────────────────────────
+
+def detect_archetype(jd_text: str) -> str:
+    """Return the archetype key with the most signal matches; default 'ops_manager'."""
+    lower = jd_text.lower()
+    scores = {key: sum(1 for sig in cfg["signals"] if sig in lower)
+              for key, cfg in ARCHETYPES.items()}
+    best_key = max(scores, key=lambda k: scores[k])
+    return best_key if scores[best_key] > 0 else "ops_manager"
+
+
+def inject_jd_keywords(bullet: str, jd_keywords: list) -> str:
+    """
+    Reformulate bullet vocabulary using JD terminology where semantically
+    equivalent. Never adds new claims — only substitutes existing phrasing.
+    _VOCAB_MAP is ordered longest-match first to prevent partial re-substitution.
+    """
+    result = bullet
+    lower_jd = " ".join(jd_keywords).lower()
+    lower_result = result.lower()
+    for candidate_term, jd_term in _VOCAB_MAP:
+        if jd_term in lower_jd and candidate_term in lower_result:
+            result = re.sub(re.escape(candidate_term), jd_term, result, flags=re.IGNORECASE)
+            lower_result = result.lower()  # keep in sync so shorter overlaps don't re-fire
+    return result
+
+
 # ── keyword fallback tailoring ────────────────────────────────────────────────
 
 def _tokenize(text: str) -> Counter:
@@ -296,21 +378,35 @@ def _score_bullet(bullet_text: str, jd_tokens: Counter) -> float:
 
 
 def _keyword_tailor(jd_text: str) -> dict:
-    jd_tok = _tokenize(jd_text)
+    jd_tok    = _tokenize(jd_text)
+    archetype = detect_archetype(jd_text)
+    arch_cfg  = ARCHETYPES[archetype]
 
     bullets_by_role: dict = {}
     for bid, b in BULLETS.items():
         bullets_by_role.setdefault(b["role"], []).append((bid, b))
 
-    role_order    = ["six_flags", "ward_tires", "msu_ga", "fiverr"]
-    bullets_per   = {"six_flags": 3, "ward_tires": 4, "msu_ga": 2, "fiverr": 2}
-    # Metrics that should only appear once across selected bullets
+    role_order  = ["six_flags", "ward_tires", "msu_ga", "fiverr"]
+    bullets_per = arch_cfg["bullet_limits"]
+
+    _skip = {
+        "that","with","this","have","from","they","been","will","your","into","more",
+        "their","about","which","would","there","other","these","those","some","what",
+        "when","also","such","each","than","then","them","were","through","across",
+        "adobe","ibm","nike","amazon","google","microsoft","apply","click","submit",
+        "hiring","equal","opportunity","employer","qualified","applicants","position",
+        "business","program","consulting","management","associates","candidate",
+        "project","stakeholder","client","company","teams","skills","strong","using",
+        "including","following","required","preferred","experience","based","across",
+    }
+    top_kw = [w for w, _ in jd_tok.most_common(80) if len(w) > 6 and w not in _skip][:10]
+
     _seen_metrics: set = set()
 
-    experience    = []
+    experience = []
     for role_key in role_order:
-        pool     = bullets_by_role.get(role_key, [])
-        scored   = sorted(pool, key=lambda x: _score_bullet(x[1]["text"], jd_tok), reverse=True)
+        pool   = bullets_by_role.get(role_key, [])
+        scored = sorted(pool, key=lambda x: _score_bullet(x[1]["text"], jd_tok), reverse=True)
         selected = []
         for bid, b in scored:
             if len(selected) >= bullets_per.get(role_key, 2):
@@ -322,37 +418,25 @@ def _keyword_tailor(jd_text: str) -> dict:
             )
             if specific and specific & _seen_metrics:
                 continue
-            selected.append(b["text"])
+            reformulated = inject_jd_keywords(b["text"], top_kw)
+            selected.append(reformulated)
             _seen_metrics.update(specific)
         meta = ROLES[role_key]
         experience.append({**meta, "bullets": selected})
 
+    priority_order = arch_cfg["skill_priority"]
+    priority_index = {sid: i for i, sid in enumerate(priority_order)}
+    skill_jd_scores = {s[0]: sum(jd_tok.get(w, 0) for w in _tokenize(s[1])) for s in SKILL_POOL}
     skill_scored = sorted(
         SKILL_POOL,
-        key=lambda s: sum(jd_tok.get(w, 0) for w in _tokenize(s[1])),
-        reverse=True,
+        key=lambda s: (priority_index.get(s[0], len(priority_order)), -skill_jd_scores[s[0]]),
     )
     skills = [s[1] for s in skill_scored[:8]]
 
-    # Filter to meaningful business keywords — skip stopwords, proper nouns, brand names
-    _skip = {
-        "that","with","this","have","from","they","been","will","your","into","more",
-        "their","about","which","would","there","other","these","those","some","what",
-        "when","also","such","each","than","then","them","were","through","across",
-        "adobe","ibm","nike","amazon","google","microsoft","apply","click","submit",
-        "hiring","equal","opportunity","employer","qualified","applicants","position",
-        "business","program","consulting","management","associates","candidate",
-        "project","stakeholder","client","company","teams","skills","strong","using",
-        "including","following","required","preferred","experience","based","across",
-    }
-    top_kw = [
-        w for w, _ in jd_tok.most_common(80)
-        if len(w) > 6 and w not in _skip
-    ][:3]
-
+    arch_frame = arch_cfg["frame"]
     summary = (
-        "STEM MBA candidate (MSU Broad, May 2026) with 5+ years of experience in "
-        "operations, process design, and cross-functional program delivery. "
+        f"STEM MBA candidate (MSU Broad, May 2026) and {arch_frame} with 5+ years of "
+        "experience in operations, process design, and cross-functional program delivery. "
         "Proven track record synthesizing qualitative and quantitative data into "
         "executive insights, managing complex multi-stakeholder initiatives, and "
         "driving measurable outcomes across client and enterprise environments."
@@ -361,20 +445,29 @@ def _keyword_tailor(jd_text: str) -> dict:
         "summary": summary, "skills": skills, "experience": experience,
         "education": EDUCATION, "additional": ADDITIONAL,
         "fit_score": None, "method": "keyword-fallback",
+        "archetype": archetype,
     }
 
 
 # ── Claude API tailoring ──────────────────────────────────────────────────────
 
-SYSTEM_PROMPT = """You are a resume tailoring assistant for Prapanch (Punch) Kokkalemada,
-STEM MBA candidate (MSU Broad, May 2026) targeting operations, strategy consulting,
-supply chain, and program management roles in the USA.
-Write tight, metric-driven resume content. Never invent metrics. Vocabulary
-translation is allowed; fabrication is not."""
+CV_SUMMARY = (
+    "STEM MBA candidate (MSU Broad, May 2026) with 5+ years spanning supply chain "
+    "management (S&OP, IBP, vendor development) at Ward Tires, enterprise risk & "
+    "compliance program management at Six Flags (42 business units), graduate "
+    "consulting at MSU Burgess Institute, and marketing consulting on Fiverr. "
+    "Strengths: cross-functional stakeholder management, executive storytelling, "
+    "data synthesis, process design, and measurable operational outcomes."
+)
 
 
 def _claude_tailor(jd_text: str, api_key: str) -> dict:
     import anthropic
+
+    archetype    = detect_archetype(jd_text)
+    arch_cfg     = ARCHETYPES[archetype]
+    arch_frame   = arch_cfg["frame"]
+    bullet_limits = arch_cfg["bullet_limits"]
 
     bullet_pool_json = json.dumps(
         {bid: {"role": b["role"], "text": b["text"]} for bid, b in BULLETS.items()},
@@ -383,6 +476,17 @@ def _claude_tailor(jd_text: str, api_key: str) -> dict:
     skill_pool_json = json.dumps(
         [{"id": s[0], "text": s[1]} for s in SKILL_POOL], indent=2
     )
+    limits_str = ", ".join(f"{r} ≤{n}" for r, n in bullet_limits.items())
+
+    system_prompt = f"""You are tailoring a resume for a {arch_frame} targeting a {archetype} role.
+
+CANDIDATE BACKGROUND: {CV_SUMMARY}
+
+Rules:
+1. Summary: Write an "exit narrative bridge" — connect the candidate's actual background to this JD's domain using the JD's own vocabulary. 3 sentences max, max 60 words.
+2. Skills: Generate exactly 8 competency phrases that directly mirror JD requirements and candidate strengths. Use exact JD terminology where the candidate has the skill.
+3. Bullets: Reformulate existing bullets using JD vocabulary where semantically equivalent. Never add metrics or skills the candidate doesn't have.
+4. Return JSON only — no prose, no fences."""
 
     user_msg = f"""JOB DESCRIPTION:
 {jd_text}
@@ -395,9 +499,9 @@ PUNCH'S SKILL POOL:
 
 TASK:
 1. Extract the top 8 JD keywords.
-2. Write a tailored 3-sentence EXECUTIVE SUMMARY (max 60 words) mirroring top JD vocabulary.
-3. Select exactly 8 SKILL IDs from the pool best matching the JD.
-4. Select the best bullet IDs (limits: six_flags ≤3, ward_tires ≤4, msu_ga ≤2, fiverr ≤2).
+2. Write the tailored EXECUTIVE SUMMARY following the exit narrative bridge rule.
+3. Select exactly 8 SKILL IDs from the pool best matching this {archetype} JD.
+4. Select the best bullet IDs (archetype limits: {limits_str}).
 5. Score overall fit 0–100.
 
 Return ONLY valid JSON:
@@ -411,35 +515,173 @@ Return ONLY valid JSON:
     "ward_tires": ["wt_sop", "wt_ibp", "wt_labor", "wt_resale"],
     "msu_ga":     ["msu_benchmarking", "msu_program_ops"],
     "fiverr":     ["fv_lifecycle", "fv_email"]
-  }}
+  }},
+  "archetype": "{archetype}"
 }}"""
 
     client   = anthropic.Anthropic(api_key=api_key)
     response = client.messages.create(
         model="claude-opus-4-5",
         max_tokens=1500,
-        system=SYSTEM_PROMPT,
+        system=system_prompt,
         messages=[{"role": "user", "content": user_msg}],
     )
     raw = response.content[0].text.strip()
     raw = re.sub(r"^```[a-z]*\n?", "", raw).rstrip("`").strip()
     parsed = json.loads(raw)
 
-    skill_map  = {s[0]: s[1] for s in SKILL_POOL}
-    skills     = [skill_map[sid] for sid in parsed["skill_ids"] if sid in skill_map]
-    role_order = ["six_flags", "ward_tires", "msu_ga", "fiverr"]
-    experience = []
+    top_keywords = parsed.get("top_keywords", [])
+    skill_map    = {s[0]: s[1] for s in SKILL_POOL}
+    skills       = [skill_map[sid] for sid in parsed["skill_ids"] if sid in skill_map]
+    role_order   = ["six_flags", "ward_tires", "msu_ga", "fiverr"]
+    experience   = []
     for role_key in role_order:
         ids     = parsed["bullet_ids"].get(role_key, [])
-        bullets = [BULLETS[bid]["text"] for bid in ids if bid in BULLETS]
+        bullets = [inject_jd_keywords(BULLETS[bid]["text"], top_keywords)
+                   for bid in ids if bid in BULLETS]
         experience.append({**ROLES[role_key], "bullets": bullets})
 
     return {
         "summary": parsed["summary"], "skills": skills, "experience": experience,
         "education": EDUCATION, "additional": ADDITIONAL,
-        "fit_score": parsed.get("fit_score"), "top_keywords": parsed.get("top_keywords", []),
-        "method": "claude-api",
+        "fit_score": parsed.get("fit_score"), "top_keywords": top_keywords,
+        "method": "claude-api", "archetype": parsed.get("archetype", archetype),
     }
+
+
+# ── keyword coverage scoring ────────────────────────────────────────────
+
+_STOP_WORDS = {
+    "the", "a", "an", "and", "of", "to", "in", "for", "with", "that", "this",
+    "we", "you", "are", "is", "be", "as", "at", "by", "it", "or", "on", "do",
+    "our", "your", "will", "have", "has", "had", "not", "but", "from", "they",
+    "been", "into", "more", "their", "about", "which", "would", "there", "other",
+    "these", "those", "some", "what", "when", "also", "such", "each", "than",
+    "then", "them", "were", "through", "across", "who", "can", "may", "must",
+    "work", "role", "team", "job", "all", "new", "use", "used", "using", "well",
+    "strong", "ability", "skills", "experience", "required", "preferred",
+    "including", "following", "based", "position", "apply", "equal", "opportunity",
+    "employer", "qualified", "applicants", "candidate", "candidates", "company",
+    "help", "make", "within", "while", "how", "where", "time", "one", "two",
+    "three", "year", "years", "per", "any", "get", "set", "its", "own", "both",
+}
+
+SYNONYMS = {
+    "erp": ["enterprise resource planning", "sap", "oracle", "jde", "jd edwards"],
+    "s&op": ["sales and operations planning", "integrated business planning", "ibp"],
+    "cross-functional": ["cross functional", "cross org", "stakeholder", "cross-org"],
+    "demand planning": ["demand forecasting", "forecasting", "replenishment", "demand management"],
+    "supply chain": ["supply chain management", "scm", "end-to-end supply"],
+    "inventory": ["inventory management", "inventory optimization", "stock management"],
+    "kpi": ["key performance indicator", "metrics", "performance metrics", "scorecard"],
+    "p&l": ["profit and loss", "profit loss", "financial performance", "budget ownership"],
+    "procurement": ["purchasing", "sourcing", "strategic sourcing", "vendor management"],
+    "agile": ["scrum", "kanban", "sprint", "iterative"],
+    "sql": ["database query", "data querying", "structured query language"],
+    "python": ["scripting", "automation scripting", "data scripting"],
+    "tableau": ["data visualization", "business intelligence", "bi tool", "power bi"],
+    "six sigma": ["lean six sigma", "lean", "dmaic", "process improvement"],
+    "apics": ["cpim", "cscp", "supply chain certification"],
+    "mba": ["master of business administration", "graduate degree", "business degree"],
+    "continuous improvement": ["process improvement", "operational excellence", "kaizen", "lean"],
+    "stakeholder management": ["stakeholder engagement", "executive communication", "cross-functional"],
+    "project management": ["program management", "pmp", "project delivery", "project execution"],
+    "logistics": ["distribution", "fulfillment", "warehouse", "transportation"],
+}
+
+
+def extract_jd_keywords(jd_text: str) -> list:
+    """
+    Extract the top 15-20 meaningful keywords from a JD.
+    Pure text processing -- no AI call.
+    Scores by frequency + position (earlier = higher weight) + prefers multi-word phrases.
+    """
+    text = jd_text.lower()
+
+    # Split into sentences/clauses on punctuation so bigrams don't cross clause boundaries
+    clauses = re.split(r"[,;.()/|
+]+", text)
+
+    cutoff = max(1, len(text) // 5)
+    early_words = set(re.findall(r"[a-z][a-z0-9&+#]{0,}", text[:cutoff]))
+
+    scored: dict = {}
+
+    for clause in clauses:
+        tokens = re.findall(r"[a-z][a-z0-9&+#]{0,}", clause)
+        # Score bigrams within each clause
+        for i in range(len(tokens) - 1):
+            w1, w2 = tokens[i], tokens[i + 1]
+            if w1 in _STOP_WORDS or w2 in _STOP_WORDS:
+                continue
+            if len(w1) < 3 or len(w2) < 3:
+                continue
+            phrase = f"{w1} {w2}"
+            weight = scored.get(phrase, 0) + 2
+            if w1 in early_words or w2 in early_words:
+                weight += 2
+            scored[phrase] = weight
+
+    covered: set = set()
+    for phrase in scored:
+        covered.update(phrase.split())
+
+    all_tokens = re.findall(r"[a-z][a-z0-9&+#]{0,}", text)
+    word_freq: Counter = Counter(
+        w for w in all_tokens if w not in _STOP_WORDS and len(w) >= 3
+    )
+    for word, freq in word_freq.items():
+        if word in covered:
+            continue
+        weight = freq + (2 if word in early_words else 0)
+        scored[word] = scored.get(word, 0) + weight
+
+    ranked = sorted(scored.items(), key=lambda x: x[1], reverse=True)
+    keywords: list = []
+    seen_words: set = set()
+    for phrase, _ in ranked:
+        phrase_words = set(phrase.split())
+        if phrase_words & seen_words:
+            continue
+        keywords.append(phrase)
+        seen_words.update(phrase_words)
+        if len(keywords) >= 20:
+            break
+
+    return keywords
+
+
+def score_keyword_coverage(resume_content: dict, jd_keywords: list) -> dict:
+    """
+    Score how well the resume covers JD keywords.
+    Returns coverage_pct (int 0-100), matched list, and missing list.
+    """
+    parts = []
+    if resume_content.get("summary"):
+        parts.append(resume_content["summary"])
+    for skill in resume_content.get("skills", []):
+        parts.append(skill)
+    for exp in resume_content.get("experience", []):
+        for bullet in exp.get("bullets", []):
+            parts.append(bullet)
+    resume_text = " ".join(parts).lower()
+
+    matched = []
+    missing = []
+    for kw in jd_keywords:
+        kw_lower = kw.lower()
+        found = kw_lower in resume_text
+        if not found:
+            for canonical, syns in SYNONYMS.items():
+                if kw_lower == canonical or kw_lower in syns:
+                    if any(c in resume_text for c in [canonical] + syns):
+                        found = True
+                        break
+        (matched if found else missing).append(kw)
+
+    total = len(jd_keywords)
+    coverage_pct = int(len(matched) / total * 100) if total > 0 else 0
+    return {"coverage_pct": coverage_pct, "matched": matched, "missing": missing}
 
 
 # ── public entry point ────────────────────────────────────────────────────────
@@ -462,5 +704,11 @@ def tailor_for_jd(url: str, jd_text: str = None) -> dict:
         print("[tailor] no ANTHROPIC_API_KEY — using keyword-match fallback")
         content = _keyword_tailor(jd_text)
 
+    jd_keywords = extract_jd_keywords(jd_text)
+    coverage = score_keyword_coverage(content, jd_keywords)
+    content["coverage_pct"] = coverage["coverage_pct"]
+    content["matched_keywords"] = coverage["matched"]
+    content["missing_keywords"] = coverage["missing"]
+    content["jd_keywords"] = jd_keywords
     content.update({"name": NAME, "contact": CONTACT})
     return content

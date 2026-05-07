@@ -176,8 +176,9 @@ def _spacer(doc, pts=4):
 
 
 def _skills_table(doc, skills):
-    """Render skills as a 4×2 borderless table."""
-    col1, col2 = skills[:4], skills[4:8]
+    """Render skills as a 4×2 borderless table (exactly 8 cells, padded as needed)."""
+    padded = list(skills[:8]) + [""] * max(0, 8 - len(skills))
+    col1, col2 = padded[:4], padded[4:8]
     table = doc.add_table(rows=4, cols=2)
     table.style = 'Table Grid'
     _remove_table_borders(table)
@@ -186,7 +187,8 @@ def _skills_table(doc, skills):
         for cell, skill in zip(row.cells, [s1, s2]):
             cell.paragraphs[0].paragraph_format.space_before = Pt(0)
             cell.paragraphs[0].paragraph_format.space_after  = Pt(0)
-            r = cell.paragraphs[0].add_run(f"\u2022 {skill}")
+            text = f"\u2022 {skill}" if skill else ""
+            r = cell.paragraphs[0].add_run(text)
             r.font.name = "Calibri"
             r.font.size = Pt(9)
 
@@ -225,7 +227,7 @@ def build_resume(content: dict, docx_path: str, pdf: bool = True) -> str:
 
     # ── EXECUTIVE SUMMARY
     _section_header(doc, "EXECUTIVE SUMMARY", before=2, after=0)
-    _body_para(doc, content["summary"], before=1, after=0)
+    _body_para(doc, content.get("summary") or "", before=1, after=2)
     _spacer(doc)
 
     # ── SKILLS
@@ -256,6 +258,11 @@ def build_resume(content: dict, docx_path: str, pdf: bool = True) -> str:
     _section_header(doc, "ADDITIONAL", before=0, after=0)
     for item in content.get("additional", ADDITIONAL):
         _bullet(doc, item)
+    coverage_pct = content.get("coverage_pct")
+    if coverage_pct is not None:
+        missing = content.get("missing_keywords", [])
+        gaps_str = ", ".join(missing[:3]) if missing else "—"
+        _bullet(doc, f"ATS Keyword Match: {coverage_pct}% · Gaps: {gaps_str}")
 
     doc.save(docx_path)
     print(f"[builder] docx saved: {docx_path}")
