@@ -1280,19 +1280,28 @@ def stream_evaluate():
                 if _ai_ready:
                     from ai_client import stream_chat
                     cv      = read_file("cv.md")
-                    shared  = read_file("modes/_shared.md")
-                    oferta  = read_file("modes/oferta.md")
                     profile = read_file("modes/_profile.md")
 
+                    # Build a lean, focused system prompt that works even if
+                    # optional mode files are missing
                     system_prompt = (
-                        "You are a career advisor evaluating job fit for Prapanch (Punch) Kokkalemada.\n\n"
-                        + shared + "\n\n" + profile
-                        + "\n\nCandidate CV:\n" + cv
-                        + "\n\nEvaluation instructions:\n" + oferta
+                        "You are a career advisor evaluating job fit.\n\n"
+                        "## Candidate Profile\n" + (profile or "See CV below.") + "\n\n"
+                        "## Candidate CV\n" + (cv or "(CV not loaded — evaluate based on job posting only)") + "\n\n"
+                        "## Evaluation Instructions\n"
+                        "Score this job posting on a scale of 1.0–5.0 and produce a structured report with these sections:\n\n"
+                        "**A. Role Fit** — Does the role match the candidate's background and target archetypes?\n"
+                        "**B. Compensation** — Is the comp competitive? Flag if missing or below target.\n"
+                        "**C. Sponsorship** — Does this company sponsor STEM OPT / H-1B? Flag if unclear or denied.\n"
+                        "**D. Company Quality** — Stage, growth, stability, brand. Is it a good career move?\n"
+                        "**E. Location** — Is it USA-based? Remote, hybrid, or on-site? Relocation required?\n"
+                        "**F. Growth Path** — Is there a clear path from this role in 2–3 years?\n"
+                        "**G. Legitimacy** — Is this a real posting from a real company? Any red flags?\n\n"
+                        "**Overall Score: X.X/5** — Apply / Skip / Strong Yes\n\n"
+                        "End with 3 bullet points: top strengths of fit, top gaps, recommended next step."
                     )
                     user_msg = (
-                        "Evaluate this job posting and provide the full A-G evaluation in English:\n\n"
-                        + (jd or "(no JD provided)")
+                        "Evaluate this job posting:\n\n" + (jd or "(no JD provided)")
                     )
 
                     for chunk in stream_chat(system_prompt, user_msg, _ai_settings):
