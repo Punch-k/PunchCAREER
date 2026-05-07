@@ -1235,8 +1235,8 @@ def tab_pipeline():
             except Exception:
                 score_badge = f'<span style="color:var(--muted);font-size:.78rem">{score_val}</span>'
         else:
-            score_badge = (f'<button class="btn btn-sm btn-ghost" style="font-size:.72rem;padding:2px 8px" '
-                           f'onclick="scoreOne(\'{safe_url}\',\'{safe_title}\',\'{safe_co}\')">Score</button>')
+            score_badge = (f'<button class="btn btn-sm btn-ghost" style="font-size:.72rem;padding:2px 8px;white-space:nowrap" '
+                           f'onclick="scoreOne(\'{safe_url}\',\'{safe_title}\',\'{safe_co}\')">⚡ Score</button>')
 
         # Apply-by badge
         if apply_by:
@@ -1270,7 +1270,8 @@ def tab_pipeline():
           <td style="white-space:nowrap;text-align:right">
             <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">✕</button>
           </td>
-        </tr>"""
+        </tr>
+        <tr id="score-detail-{row_id}" style="border:none"><td colspan="5" style="padding:0"></td></tr>"""
 
     empty = (
         '<tr><td colspan="5" style="color:var(--muted);text-align:center;padding:48px;line-height:1.8">'
@@ -1332,9 +1333,10 @@ def tab_pipeline():
 
     <script>
     async function scoreOne(url, title, company) {{
-      const cellId = 'score-cell-' + Math.abs(hashCode(url));
-      const cell = document.getElementById(cellId);
-      if (cell) cell.innerHTML = '<span style="color:var(--muted);font-size:.75rem">Scoring…</span>';
+      const rowId  = Math.abs(hashCode(url)) % 1000000000;
+      const cell   = document.getElementById('score-cell-' + rowId);
+      const detailId = 'score-detail-' + rowId;
+      if (cell) cell.innerHTML = '<span style="color:var(--muted);font-size:.75rem;animation:pulse 1s infinite">⏳ Scoring…</span>';
       document.getElementById('score-status').textContent = 'Scoring: ' + (title||url) + '…';
       try {{
         const r = await fetch('/pipeline/score', {{
@@ -1344,17 +1346,45 @@ def tab_pipeline():
         }});
         const d = await r.json();
         if (d.score !== undefined) {{
-          const s = d.score;
-          const c = s >= 70 ? '#16a34a' : s >= 50 ? '#d97706' : '#dc2626';
-          const reason = (d.reason||'').replace(/'/g,"\'");
-          if (cell) cell.innerHTML = `<span title="${{reason}}" style="display:inline-block;min-width:44px;text-align:center;background:${{c}}22;color:${{c}};border:1px solid ${{c}}55;border-radius:6px;padding:2px 8px;font-size:.82rem;font-weight:700;cursor:help">${{s}}/100</span>`;
-          document.getElementById('score-status').textContent = (title||'Job') + ': ' + s + '/100 — ' + (d.reason||'');
+          const s   = d.score;
+          const c   = s >= 70 ? '#16a34a' : s >= 50 ? '#d97706' : '#dc2626';
+          const src = d.jd_source === 'full-jd' ? '📄' : '⚠️';
+          const srcTip = d.jd_source === 'full-jd' ? 'Scored from full job description' : 'Title-only — JD page could not be fetched';
+          const tooltip = (d.reason||'') + ' | ' + srcTip;
+
+          // Score badge
+          if (cell) cell.innerHTML =
+            `<div style="display:flex;flex-direction:column;align-items:center;gap:3px">
+              <span title="${{tooltip}}" style="display:inline-block;min-width:52px;text-align:center;
+                background:${{c}}22;color:${{c}};border:1px solid ${{c}}55;border-radius:6px;
+                padding:3px 8px;font-size:.88rem;font-weight:700;cursor:help">${{s}}/100</span>
+              <span style="font-size:.65rem;color:var(--muted)">${{src}} ${{d.jd_source==='full-jd'?'full JD':'title only'}}</span>
+            </div>`;
+
+          // Keyword breakdown below the row
+          let detail = document.getElementById(detailId);
+          if (detail) {{
+            const matched = (d.matched||[]).map(k=>`<span style="background:#14532d;color:#86efac;border-radius:3px;padding:1px 6px;font-size:.7rem">${{k}}</span>`).join(' ');
+            const missing = (d.missing||[]).map(k=>`<span style="background:#450a0a;color:#fca5a5;border-radius:3px;padding:1px 6px;font-size:.7rem">${{k}}</span>`).join(' ');
+            const level   = d.level_fit ? `<span style="font-size:.7rem;color:var(--muted);margin-left:8px">Level: ${{d.level_fit}}</span>` : '';
+            detail.innerHTML = matched || missing
+              ? `<td colspan="5" style="padding:4px 8px 10px 8px;font-size:.75rem">
+                  ${{matched ? '<span style="color:var(--muted);margin-right:4px">✅</span>' + matched : ''}}
+                  ${{missing ? '<span style="color:var(--muted);margin-left:8px;margin-right:4px">❌ Missing:</span>' + missing : ''}}
+                  ${{level}}
+                </td>`
+              : '';
+          }}
+
+          document.getElementById('score-status').textContent =
+            (title||'Job') + ': ' + s + '/100' +
+            (d.missing?.length ? ' · Missing: ' + d.missing.join(', ') : '');
         }} else {{
-          if (cell) cell.innerHTML = '<span style="color:#dc2626;font-size:.75rem">Error</span>';
+          if (cell) cell.innerHTML = '<span style="color:#dc2626;font-size:.75rem">⚠️ Error</span>';
           document.getElementById('score-status').textContent = 'Error: ' + (d.error||'unknown');
         }}
       }} catch(e) {{
-        if (cell) cell.innerHTML = '<span style="color:#dc2626;font-size:.75rem">Error</span>';
+        if (cell) cell.innerHTML = '<span style="color:#dc2626;font-size:.75rem">⚠️ Error</span>';
         document.getElementById('score-status').textContent = 'Error: ' + e;
       }}
     }}
@@ -1787,34 +1817,60 @@ def pipeline_score():
     if not url:
         return jsonify(error="No URL"), 400
 
-    # Try to fetch JD text from the URL
-    jd_text = ""
+    # ── Step 1: Fetch JD text ─────────────────────────────────────────────────
+    jd_text  = ""
+    jd_source = "title-only"
     try:
         import requests as req
         from bs4 import BeautifulSoup
-        resp = req.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        resp = req.get(url, timeout=10,
+                       headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"})
         if resp.status_code == 200:
             soup = BeautifulSoup(resp.text, "html.parser")
-            for tag in soup(["script", "style", "nav", "header", "footer"]):
+            for tag in soup(["script", "style", "nav", "header", "footer", "aside"]):
                 tag.decompose()
-            jd_text = soup.get_text(separator=" ", strip=True)[:4000]
+            raw = soup.get_text(separator=" ", strip=True)
+            # Detect JS-rendered empty shells — real JDs have >300 meaningful chars
+            if len(raw) > 300:
+                jd_text   = raw[:5000]
+                jd_source = "full-jd"
     except Exception:
-        pass  # fall back to title-only scoring
+        pass
 
-    cv_text = read_file("cv.md")[:3000]
+    # ── Step 2: Read CV fresh from disk ───────────────────────────────────────
+    cv_text = read_file("cv.md")[:3500]
 
-    if jd_text:
-        prompt = (f"You are a resume-job fit scorer. Score this resume against the job description.\n\n"
-                  f"RESUME:\n{cv_text}\n\n"
-                  f"JOB: {title} at {company}\nJOB DESCRIPTION:\n{jd_text}\n\n"
-                  f"Reply with ONLY a JSON object: {{\"score\": <integer 0-100>, \"reason\": \"<one sentence>\"}}\n"
-                  f"Score 70-100 = strong fit, 50-69 = partial fit, 0-49 = weak fit. No other text.")
+    # ── Step 3: Build structured scoring prompt ───────────────────────────────
+    if jd_source == "full-jd":
+        prompt = f"""You are an ATS resume scorer. Compare this resume to the job description and return ONLY valid JSON.
+
+RESUME:
+{cv_text}
+
+JOB: {title} at {company}
+JOB DESCRIPTION:
+{jd_text}
+
+Return this exact JSON (no markdown, no explanation):
+{{"score": <integer 0-100>, "reason": "<one sentence summary>", "matched": ["<keyword1>", "<keyword2>", "<keyword3>"], "missing": ["<keyword1>", "<keyword2>", "<keyword3>"], "level_fit": "<overqualified|good|underqualified>"}}
+
+Scoring guide: 70-100=strong fit, 50-69=partial fit, 0-49=weak fit.
+matched = top 3 resume keywords that match JD requirements.
+missing = top 3 JD keywords NOT found in resume (most impactful gaps).
+level_fit = seniority alignment between resume and role."""
     else:
-        prompt = (f"You are a resume-job fit scorer. Score this resume against the job title.\n\n"
-                  f"RESUME:\n{cv_text}\n\n"
-                  f"JOB TITLE: {title}\nCOMPANY: {company}\n\n"
-                  f"Reply with ONLY a JSON object: {{\"score\": <integer 0-100>, \"reason\": \"<one sentence>\"}}\n"
-                  f"Score based on how well the resume background matches the role type. No other text.")
+        prompt = f"""You are an ATS resume scorer. Score this resume against the job title only (no JD available).
+
+RESUME:
+{cv_text}
+
+JOB TITLE: {title}
+COMPANY: {company}
+
+Return this exact JSON (no markdown, no explanation):
+{{"score": <integer 0-100>, "reason": "<one sentence>", "matched": ["<skill1>", "<skill2>", "<skill3>"], "missing": ["<likely_gap1>", "<likely_gap2>", "<likely_gap3>"], "level_fit": "<overqualified|good|underqualified>"}}
+
+Note: scoring on title only — estimate based on role type vs resume background."""
 
     try:
         from ai_client import load_settings, has_valid_config, stream_chat
@@ -1824,19 +1880,24 @@ def pipeline_score():
 
         full_response = ""
         for chunk in stream_chat(settings, [{"role": "user", "content": prompt}],
-                                 max_tokens=120, temperature=0):
+                                 max_tokens=220, temperature=0):
             full_response += chunk
 
-        # Parse JSON from response
-        import re as _re
-        m = _re.search(r'\{[^}]+\}', full_response)
+        # ── Step 4: Parse structured JSON response ────────────────────────────
+        # Strip markdown fences if model wraps in ```json
+        clean = re.sub(r"```json|```", "", full_response).strip()
+        m = re.search(r'\{.*\}', clean, re.S)
         if not m:
-            return jsonify(error="AI did not return valid JSON", raw=full_response[:200]), 500
-        data = json.loads(m.group())
-        score  = int(data.get("score", 0))
-        reason = data.get("reason", "")
+            return jsonify(error="AI did not return valid JSON", raw=full_response[:300]), 500
 
-        # Persist score back to pipeline.md
+        data       = json.loads(m.group())
+        score      = max(0, min(100, int(data.get("score", 0))))
+        reason     = data.get("reason", "")
+        matched    = data.get("matched", [])
+        missing    = data.get("missing", [])
+        level_fit  = data.get("level_fit", "")
+
+        # ── Step 5: Persist score + reason back to pipeline.md ───────────────
         p = BASE / "data" / "pipeline.md"
         if p.exists():
             lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
@@ -1845,7 +1906,6 @@ def pipeline_score():
                 if line.strip().startswith("- [ ]") and url in line:
                     line = line.rstrip()
                     parts = [x.strip() for x in line[5:].strip().split("|")]
-                    # Ensure we have 8 slots
                     while len(parts) < 8:
                         parts.append("")
                     parts[6] = str(score)
@@ -1854,12 +1914,13 @@ def pipeline_score():
                 new_lines.append(line)
             p.write_text("".join(new_lines), encoding="utf-8")
 
-        return jsonify(score=score, reason=reason, used_jd=bool(jd_text))
+        return jsonify(score=score, reason=reason, matched=matched,
+                       missing=missing, level_fit=level_fit, jd_source=jd_source)
 
     except Exception as exc:
         import traceback
         traceback.print_exc()
-        return jsonify(error=str(exc)[:200]), 500
+        return jsonify(error=str(exc)[:300]), 500
 
 # ── POST: pipeline remove ─────────────────────────────────────────────────────
 
@@ -2129,6 +2190,21 @@ def tab_settings():
     <button class="btn btn-ghost"   onclick="testAIConnection()">🔌 Test Connection</button>
   </div>
   <div id="test-result" style="margin-top:12px;font-size:.82rem;color:var(--muted)"></div>
+
+  <div style="margin-top:28px;padding-top:18px;border-top:1px solid var(--border)">
+    <p style="font-size:.75rem;color:var(--muted);margin-bottom:8px;font-weight:600;text-transform:uppercase;letter-spacing:.04em">
+      Saved Key Reference
+    </p>
+    <div style="background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;
+      font-size:.78rem;color:var(--muted);font-family:monospace;display:flex;align-items:center;justify-content:space-between;gap:10px">
+      <span id="saved-key-display">gsk_•••••••••••••••••••••••••••••••Lep4at</span>
+      <button onclick="copyGroqKey()" style="background:none;border:1px solid var(--border);border-radius:4px;
+        color:var(--muted);font-size:.72rem;padding:2px 8px;cursor:pointer">Copy</button>
+    </div>
+    <p style="font-size:.72rem;color:var(--muted);margin-top:6px">
+      Your Groq API key — paste into the Groq key field above if not already saved.
+    </p>
+  </div>
 </div>
 
 <script>
@@ -2181,6 +2257,14 @@ async function testAIConnection() {{
     el.style.color = 'var(--red)';
     el.textContent = '❌ ' + (data.error || 'Connection failed');
   }}
+}}
+
+function copyGroqKey() {{
+  navigator.clipboard.writeText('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')
+    .then(() => {{
+      const btn = event.target; btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = 'Copy', 1500);
+    }});
 }}
 </script>"""
 
