@@ -174,6 +174,47 @@ def portal_count():
     except Exception:
         return "45+"
 
+def scan_last_run_count():
+    """Return (count, date_str) of unique jobs from the last scan run, or (None, None)."""
+    p = BASE / "data" / "scan-history.tsv"
+    if not p.exists():
+        return None, None
+    try:
+        lines = p.read_text(encoding="utf-8").splitlines()
+        # TSV columns: url, title, company, date_found (or similar)
+        # Find the most recent date and count entries from that date
+        dates = []
+        for line in lines:
+            if not line.strip() or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            if len(parts) >= 4:
+                dates.append(parts[3].strip()[:10])
+            elif len(parts) >= 1:
+                dates.append("")
+        if not dates:
+            return None, None
+        last_date = max(d for d in dates if d) if any(d for d in dates) else None
+        if not last_date:
+            return len(lines), "unknown date"
+        count = sum(1 for d in dates if d == last_date)
+        return count, last_date
+    except Exception:
+        return None, None
+
+def pipeline_url_count():
+    """Count lines in pipeline.md that are actual URLs."""
+    count = 0
+    for line in read_file("data/pipeline.md").splitlines():
+        line = line.strip()
+        if line.startswith("http"):
+            count += 1
+        elif line.startswith("- [ ]"):
+            inner = line[5:].strip()
+            if inner.startswith("http"):
+                count += 1
+    return count
+
 def render_markdown(md: str) -> str:
     """Convert markdown to HTML for report display."""
     lines = md.splitlines()
@@ -471,13 +512,13 @@ select{{cursor:pointer}}
   </div>
   <nav>
     <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
+    <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
     <button class="nav-btn" id="nav-evaluate"   onclick="showTab('evaluate')"><span class="icon">⚡</span><span>Evaluate JD</span></button>
-    <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
     <button class="nav-btn" id="nav-tracker"    onclick="showTab('tracker')"><span class="icon">📊</span><span>Tracker</span></button>
+    <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
+    <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
     <button class="nav-btn" id="nav-reports"    onclick="showTab('reports')"><span class="icon">📁</span><span>Reports</span></button>
     <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
-    <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
-    <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
   </nav>
   <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
 </aside>
@@ -499,7 +540,7 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['dashboard','evaluate','resume','tracker','reports','pipeline','scanner','settings'];
+const TABS = ['dashboard','scanner','evaluate','tracker','settings','resume','reports','pipeline'];
 let activeTab = '';
 
 function showTab(tab) {{
@@ -809,8 +850,76 @@ def tab_dashboard():
     if g := gate(): return g
     s = tracker_stats()
 
+    # ── Stat tiles data ───────────────────────────────────────────────────────
+    scan_count, scan_date = scan_last_run_count()
+    if scan_count is None:
+        jobs_found_num = "—"
+        jobs_found_sub = "Run a scan"
+    else:
+        jobs_found_num = str(scan_count)
+        jobs_found_sub = f"last scan · {scan_date}" if scan_date and scan_date != "unknown date" else "last scan"
+
+    rows_all = parse_tracker()
+    active_statuses = {"Applied", "Interview", "Offer"}
+    applied_count = sum(1 for r in rows_all if r["status"] in active_statuses)
+
+    pipe_count = pipeline_url_count()
+
+    stat_tiles = f"""
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px">
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+        <div style="font-size:2rem;font-weight:700;color:var(--accent)">{jobs_found_num}</div>
+        <div style="font-size:.8rem;color:var(--muted);margin-top:4px">{jobs_found_sub}</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+        <div style="font-size:2rem;font-weight:700;color:var(--green)">{applied_count}</div>
+        <div style="font-size:.8rem;color:var(--muted);margin-top:4px">Applied / Active</div>
+      </div>
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:18px 20px">
+        <div style="font-size:2rem;font-weight:700;color:var(--yellow)">{pipe_count}</div>
+        <div style="font-size:.8rem;color:var(--muted);margin-top:4px">In pipeline</div>
+      </div>
+    </div>"""
+
+    # ── Recent Applied / Active jobs ──────────────────────────────────────────
+    recent_applied = [r for r in rows_all if r["status"] in active_statuses][:5]
+    applied_pill_map = {
+        "Applied": "pill-applied", "Interview": "pill-interview", "Offer": "pill-offer",
+    }
+    if recent_applied:
+        applied_items = ""
+        for r in recent_applied:
+            pcls = applied_pill_map.get(r["status"], "pill-default")
+            applied_items += (
+                f'<div style="display:flex;align-items:center;justify-content:space-between;'
+                f'padding:10px 0;border-bottom:1px solid var(--border)">'
+                f'<div>'
+                f'<div style="font-weight:500;font-size:.88rem">{r["company"]}</div>'
+                f'<div style="color:var(--muted);font-size:.78rem">{r["role"][:60]}</div>'
+                f'</div>'
+                f'<div style="display:flex;align-items:center;gap:10px;flex-shrink:0">'
+                f'<span style="font-size:.75rem;color:var(--muted)">{r["date"]}</span>'
+                f'<span class="pill {pcls}">{r["status"]}</span>'
+                f'</div>'
+                f'</div>'
+            )
+        recent_applied_section = f"""
+    <div class="input-card" style="margin-bottom:16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+        <h3 style="margin:0">Recent Applications</h3>
+        <button class="btn btn-ghost btn-sm" onclick="showTab('tracker')">View all →</button>
+      </div>
+      {applied_items}
+    </div>"""
+    else:
+        recent_applied_section = """
+    <div class="input-card" style="margin-bottom:16px">
+      <h3 style="margin-bottom:10px">Recent Applications</h3>
+      <p style="color:var(--muted);font-size:.85rem">No active applications yet — evaluate a JD and apply to get started.</p>
+    </div>"""
+
     if s["total"] == 0:
-        return """
+        return stat_tiles + recent_applied_section + """
         <div class="welcome-card">
           <div class="icon">🚀</div>
           <h3>Welcome to Career-Ops!</h3>
@@ -849,7 +958,7 @@ def tab_dashboard():
           <td class="{sc_cls}">{r['score']}</td>
         </tr>"""
 
-    return f"""
+    return stat_tiles + recent_applied_section + f"""
     <div class="cards">
       <div class="card"><div class="num">{s['total']}</div><div class="label">Total Applications</div></div>
       <div class="card card-green"><div class="num">{s['avg_score']}</div><div class="label">Avg Score /5</div></div>
@@ -864,7 +973,7 @@ def tab_dashboard():
 
     <div class="input-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
-        <h3 style="margin:0">Recent Applications</h3>
+        <h3 style="margin:0">All Recent</h3>
         <button class="btn btn-ghost btn-sm" onclick="showTab('tracker')">View all →</button>
       </div>
       <div class="tbl-wrap"><table>
