@@ -121,11 +121,14 @@ def parse_pipeline():
     for line in read_file("data/pipeline.md").splitlines():
         line = line.strip()
         if line.startswith("- [ ]"):
-            parts = line[5:].strip().split("|")
+            parts = [p.strip() for p in line[5:].strip().split("|")]
             urls.append({
-                "url":     parts[0].strip(),
-                "company": parts[1].strip() if len(parts) > 1 else "",
-                "title":   parts[2].strip() if len(parts) > 2 else "",
+                "url":        parts[0] if len(parts) > 0 else "",
+                "company":    parts[1] if len(parts) > 1 else "",
+                "title":      parts[2] if len(parts) > 2 else "",
+                "department": parts[3] if len(parts) > 3 else "",
+                "apply_by":   parts[4] if len(parts) > 4 else "",
+                "posted":     parts[5] if len(parts) > 5 else "",
             })
     return urls
 
@@ -513,12 +516,12 @@ select{{cursor:pointer}}
   <nav>
     <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
     <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
+    <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
     <button class="nav-btn" id="nav-evaluate"   onclick="showTab('evaluate')"><span class="icon">⚡</span><span>Evaluate JD</span></button>
     <button class="nav-btn" id="nav-tracker"    onclick="showTab('tracker')"><span class="icon">📊</span><span>Tracker</span></button>
     <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
     <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
     <button class="nav-btn" id="nav-reports"    onclick="showTab('reports')"><span class="icon">📁</span><span>Reports</span></button>
-    <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
   </nav>
   <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
 </aside>
@@ -540,7 +543,7 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['dashboard','scanner','evaluate','tracker','settings','resume','reports','pipeline'];
+const TABS = ['dashboard','scanner','pipeline','evaluate','tracker','settings','resume','reports'];
 let activeTab = '';
 
 function showTab(tab) {{
@@ -696,15 +699,24 @@ async function buildResume() {{
 
 // ── Pipeline ──────────────────────────────────────────────────────────────────
 async function addPipeline() {{
-  const url = document.getElementById('pl-url').value.trim();
+  const url     = document.getElementById('pl-url').value.trim();
   if (!url) return;
+  const company = document.getElementById('pl-company')?.value.trim() || '';
+  const title   = document.getElementById('pl-title')?.value.trim()   || '';
+  const dept    = document.getElementById('pl-dept')?.value.trim()    || '';
+  const apply_by = document.getElementById('pl-applyby')?.value.trim() || '';
   const r = await fetch('/pipeline/add', {{
     method: 'POST',
     headers: {{'Content-Type': 'application/json'}},
-    body: JSON.stringify({{url}})
+    body: JSON.stringify({{url, company, title, department: dept, apply_by}})
   }});
   const d = await r.json();
-  if (d.ok) {{ document.getElementById('pl-url').value = ''; loadTab('pipeline'); }}
+  if (d.ok) {{
+    ['pl-url','pl-company','pl-title','pl-dept','pl-applyby'].forEach(id => {{
+      const el = document.getElementById(id); if (el) el.value = '';
+    }});
+    loadTab('pipeline');
+  }}
 }}
 
 async function removePipeline(url) {{
@@ -1197,34 +1209,83 @@ def tab_pipeline():
 
     rows = ""
     for u in urls:
-        display_url = u["url"][:80] + ("…" if len(u["url"]) > 80 else "")
         safe_url = u["url"].replace("'", "\\'")
+        display_url = u["url"][:55] + ("…" if len(u["url"]) > 55 else "")
+        company  = u["company"]  or "—"
+        title    = u["title"]    or "<span style='color:var(--muted);font-style:italic'>Unknown</span>"
+        dept     = u["department"] or "—"
+        apply_by = u["apply_by"]
+        posted   = u["posted"]
+        # apply_by badge — red if within 3 days
+        if apply_by:
+            try:
+                from datetime import date
+                delta = (datetime.strptime(apply_by, "%Y-%m-%d").date() - date.today()).days
+                ab_color = "#dc2626" if delta <= 3 else "#d97706" if delta <= 7 else "#16a34a"
+                ab_badge = f'<span style="background:{ab_color}22;color:{ab_color};border-radius:4px;padding:1px 7px;font-size:.72rem;font-weight:600">{apply_by}</span>'
+            except Exception:
+                ab_badge = f'<span style="font-size:.78rem;color:var(--muted)">{apply_by}</span>'
+        else:
+            ab_badge = '<span style="color:var(--muted);font-size:.75rem">—</span>'
+
+        posted_badge = f'<span style="background:#1e3a5f;color:#93c5fd;border-radius:4px;padding:1px 6px;font-size:.72rem">{posted}</span>' if posted else ""
+
         rows += f"""<tr>
-          <td style="font-size:.78rem;color:#60a5fa;word-break:break-all" title="{u['url']}">{display_url}</td>
-          <td style="color:var(--muted);font-size:.8rem">{u['company']}</td>
-          <td style="color:var(--muted);font-size:.8rem">{u['title']}</td>
-          <td style="white-space:nowrap">
-            <button class="btn btn-sm btn-primary" onclick="evalFromPipeline('{safe_url}')" style="margin-right:6px">Evaluate</button>
-            <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">Remove</button>
+          <td style="min-width:140px">
+            <div style="font-weight:600;font-size:.85rem;margin-bottom:2px">{title}</div>
+            <div style="font-size:.76rem;color:var(--muted)">{company} · {dept}</div>
+            <div style="margin-top:3px;display:flex;gap:5px;flex-wrap:wrap">{posted_badge}</div>
+          </td>
+          <td style="white-space:nowrap;text-align:center">{ab_badge}</td>
+          <td>
+            <a href="{u['url']}" target="_blank" style="font-size:.72rem;color:#60a5fa;word-break:break-all"
+               title="{u['url']}">{display_url}</a>
+          </td>
+          <td style="white-space:nowrap;text-align:right">
+            <button class="btn btn-sm btn-primary" onclick="evalFromPipeline('{safe_url}')" style="margin-right:4px">⚡ Eval</button>
+            <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">✕</button>
           </td>
         </tr>"""
 
     empty = (
         '<tr><td colspan="4" style="color:var(--muted);text-align:center;padding:48px;line-height:1.8">'
-        'Pipeline is empty.<br><span style="font-size:.82rem">Add job URLs above or use the '
-        '<strong>Evaluate</strong> tab to process them directly.</span></td></tr>'
+        'Pipeline is empty.<br><span style="font-size:.82rem">Scan for jobs and click '
+        '<strong>+ Pipeline</strong> to add them here.</span></td></tr>'
     )
     return f"""
     <div class="input-card" style="margin-bottom:16px">
-      <label>Add job URL to pipeline</label>
-      <div style="display:flex;gap:8px">
-        <input type="url" id="pl-url" placeholder="https://careers.company.com/jobs/..."
-          onkeydown="if(event.key==='Enter')addPipeline()">
-        <button class="btn btn-primary" onclick="addPipeline()" style="white-space:nowrap">+ Add URL</button>
+      <div style="display:flex;align-items:flex-end;gap:8px;flex-wrap:wrap">
+        <div style="flex:1;min-width:200px">
+          <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Job URL</label>
+          <input type="url" id="pl-url" placeholder="https://careers.company.com/jobs/…"
+            onkeydown="if(event.key==='Enter')addPipeline()">
+        </div>
+        <div style="min-width:140px">
+          <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Company</label>
+          <input type="text" id="pl-company" placeholder="Company name">
+        </div>
+        <div style="min-width:160px">
+          <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Job Title</label>
+          <input type="text" id="pl-title" placeholder="Job title">
+        </div>
+        <div style="min-width:130px">
+          <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Department</label>
+          <input type="text" id="pl-dept" placeholder="e.g. Operations">
+        </div>
+        <div style="min-width:130px">
+          <label style="font-size:.78rem;color:var(--muted);display:block;margin-bottom:4px">Apply By</label>
+          <input type="date" id="pl-applyby">
+        </div>
+        <button class="btn btn-primary" onclick="addPipeline()" style="white-space:nowrap;align-self:flex-end">+ Add</button>
       </div>
     </div>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>URL</th><th>Company</th><th>Title</th><th></th></tr></thead>
+      <thead><tr>
+        <th>Job</th>
+        <th style="text-align:center">Apply By</th>
+        <th>URL</th>
+        <th></th>
+      </tr></thead>
       <tbody>{rows if rows else empty}</tbody>
     </table></div>"""
 
@@ -1401,12 +1462,17 @@ def tab_scanner():
     }}
 
     async function addJobToPipeline(url) {{
-      await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url}})}});
+      const job = _scanJobs.find(j => j.url === url) || {{}};
+      await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},
+        body:JSON.stringify({{url, company:job.company||'', title:job.title||'',
+          department:job.location||'', posted:job.posted||''}})}});
     }}
 
     async function addAllToPipeline() {{
       for (const job of _scanJobs) {{
-        await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{url:job.url}})}});
+        await fetch('/pipeline/add', {{method:'POST',headers:{{'Content-Type':'application/json'}},
+          body:JSON.stringify({{url:job.url, company:job.company||'', title:job.title||'',
+            department:job.location||'', posted:job.posted||''}})}});
       }}
       document.getElementById('scan-status-line').textContent = _scanJobs.length + ' jobs added to Pipeline.';
       setTimeout(() => showTab('pipeline'), 800);
@@ -1597,12 +1663,22 @@ def generate_resume():
 def pipeline_add():
     if pin_required():
         return jsonify(error="Not authorised"), 403
-    url = request.get_json(force=True).get("url", "").strip()
+    body      = request.get_json(force=True)
+    url       = body.get("url", "").strip()
+    company   = body.get("company", "").strip().replace("|", "-")
+    title     = body.get("title", "").strip().replace("|", "-")
+    dept      = body.get("department", "").strip().replace("|", "-")
+    apply_by  = body.get("apply_by", "").strip().replace("|", "-")
+    posted    = body.get("posted", "").strip().replace("|", "-")
     if not url:
         return jsonify(ok=False, error="No URL")
     p = BASE / "data" / "pipeline.md"
     content = p.read_text(encoding="utf-8") if p.exists() else "# Pipeline — Pending URLs\n\n"
-    content += f"- [ ] {url}\n"
+    # Check for duplicate
+    if url in content:
+        return jsonify(ok=True, duplicate=True)
+    entry = f"- [ ] {url} | {company} | {title} | {dept} | {apply_by} | {posted}\n"
+    content += entry
     p.write_text(content, encoding="utf-8")
     return jsonify(ok=True)
 
