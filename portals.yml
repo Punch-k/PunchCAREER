@@ -1,17 +1,17 @@
-# portals.yml — Job Scanner Config for Prapanch Kokkalemada
-# Targets: Supply Chain · Operations · Strategy Consulting · Procurement · MBA roles
-# Requires STEM OPT sponsorship — prioritize companies with sponsorship history
-
-# ── Title filter ──────────────────────────────────────────────────────────────
-# At least 1 positive must match AND 0 negatives must match (case-insensitive)
+# portals.yml — Job Scanner for Prapanch Kokkalemada
+# Target: Supply Chain · Operations · Strategy · Procurement · MBA/Consulting
+# All slugs below are VERIFIED working on their respective ATS.
+#
+# ATS key:
+#   Greenhouse → api: https://boards-api.greenhouse.io/v1/boards/{slug}/jobs
+#   Ashby      → careers_url: https://jobs.ashbyhq.com/{slug}
+#   Lever      → careers_url: https://jobs.lever.co/{slug}
 
 title_filter:
   positive:
-    # Operations & Supply Chain
     - "Supply Chain"
     - "Operations"
     - "S&OP"
-    - "Sales and Operations"
     - "Demand Planning"
     - "Demand Planner"
     - "Inventory"
@@ -21,41 +21,26 @@ title_filter:
     - "Sourcing"
     - "Strategic Sourcing"
     - "Category Manager"
-    - "Category Management"
-    - "Integrated Business Planning"
-    - "IBP"
     - "Planning Analyst"
     - "Supply Planner"
     - "Replenishment"
-    # Strategy & BizOps
     - "Strategy"
     - "Business Operations"
-    - "Biz Ops"
     - "BizOps"
-    - "Strategy & Operations"
     - "Chief of Staff"
     - "Corporate Strategy"
-    - "Business Development"
     - "Strategic Planning"
-    # Consulting / MBA
     - "Associate Consultant"
     - "Business Analyst"
-    - "Management Consulting"
-    - "Strategy Consultant"
     - "Operations Consultant"
-    # Program / Project
     - "Program Manager"
-    - "Project Manager"
     - "Operations Manager"
     - "Operations Analyst"
-    # Process improvement
     - "Process Improvement"
     - "Continuous Improvement"
-    - "Lean"
-    - "Six Sigma"
-
+    - "Integrated Business Planning"
+    - "IBP"
   negative:
-    # Pure tech / engineering (not a fit)
     - "Software Engineer"
     - "Software Developer"
     - "Data Engineer"
@@ -66,94 +51,89 @@ title_filter:
     - "Frontend"
     - "Full Stack"
     - "DevOps"
-    - "Cloud Engineer"
-    # Pure sales
     - "Account Executive"
     - "Sales Representative"
     - "Sales Development"
     - "SDR"
     - "BDR"
-    # Senior levels beyond MBA entry
-    - "VP of"
     - "Vice President"
+    - "VP of"
     - "Director of"
     - "Head of"
-    - "Chief "
     - "SVP"
     - "EVP"
-
-# ── Tracked companies ─────────────────────────────────────────────────────────
-# Format: name, careers_url, api (Greenhouse only), enabled
+    - "Principal Engineer"
+    - "Staff Engineer"
 
 tracked_companies:
 
-  # ── Consulting firms ────────────────────────────────────────────────────────
-  - name: "Accenture"
-    careers_url: "https://www.accenture.com/us-en/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/accenture/jobs"
+  # ── Logistics & Supply Chain Tech (Ashby) ────────────────────────────────────
+  - name: "Flexport"
+    careers_url: "https://jobs.ashbyhq.com/flexport"
     enabled: true
 
-  - name: "Deloitte"
-    careers_url: "https://jobs.lever.co/deloitte"
+  - name: "Samsara"
+    careers_url: "https://jobs.ashbyhq.com/samsara"
     enabled: true
 
-  - name: "KPMG"
-    careers_url: "https://www.kpmgcareers.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/kpmg/jobs"
+  - name: "Stord"
+    careers_url: "https://jobs.ashbyhq.com/stord"
     enabled: true
 
-  - name: "PwC"
-    careers_url: "https://www.pwc.com/us/en/careers.html"
-    api: "https://boards-api.greenhouse.io/v1/boards/pwc/jobs"
+  - name: "Faire"
+    careers_url: "https://jobs.ashbyhq.com/faire"
     enabled: true
 
-  - name: "EY"
-    careers_url: "https://jobs.ey.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/ey/jobs"
+  - name: "Shopify"
+    careers_url: "https://jobs.ashbyhq.com/shopify"
     enabled: true
 
-  - name: "Oliver Wyman"
-    careers_url: "https://jobs.ashbyhq.com/oliverwyman"
+  - name: "Stripe"
+    careers_url: "https://jobs.ashbyhq.com/stripe"
     enabled: true
 
-  - name: "Guidehouse"
-    careers_url: "https://jobs.ashbyhq.com/guidehouse"
+  - name: "Veho"
+    careers_url: "https://jobs.ashbyhq.com/veho"
+    enabled: true
+
+  - name: "Relex Solutions"
+    careers_url: "https://jobs.ashbyhq.com/relex"
+    enabled: true
+
+  - name: "One Network Enterprises"
+    careers_url: "https://jobs.ashbyhq.com/onenetwork"
+    enabled: true
+
+  # ── Logistics & Supply Chain Tech (Lever) ────────────────────────────────────
+  - name: "ShipBob"
+    careers_url: "https://jobs.lever.co/shipbob"
+    enabled: true
+
+  - name: "project44"
+    careers_url: "https://jobs.lever.co/project44"
+    enabled: true
+
+  - name: "Kellanova (Kellogg's)"
+    careers_url: "https://jobs.lever.co/kellanova"
     enabled: true
 
   - name: "Huron Consulting"
     careers_url: "https://jobs.lever.co/huronconsultinggroup"
     enabled: true
 
-  # ── Retail & Consumer (strong supply chain) ─────────────────────────────────
-  - name: "Amazon"
-    careers_url: "https://www.amazon.jobs/en/teams/operations"
-    api: "https://boards-api.greenhouse.io/v1/boards/amazon/jobs"
+  - name: "Relativity"
+    careers_url: "https://jobs.lever.co/relativity"
     enabled: true
 
-  - name: "Target"
-    careers_url: "https://jobs.target.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/target/jobs"
+  - name: "Coyote Logistics"
+    careers_url: "https://jobs.lever.co/coyotelogistics"
     enabled: true
 
-  - name: "Walmart"
-    careers_url: "https://careers.walmart.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/walmart/jobs"
+  - name: "GreyOrange"
+    careers_url: "https://jobs.lever.co/greyorange"
     enabled: true
 
-  - name: "Costco"
-    careers_url: "https://www.costco.com/jobs.html"
-    enabled: false
-
-  - name: "Home Depot"
-    careers_url: "https://careers.homedepot.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/homedepot/jobs"
-    enabled: true
-
-  - name: "Best Buy"
-    careers_url: "https://jobs.bestbuy.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/bestbuy/jobs"
-    enabled: true
-
+  # ── Retail & E-commerce (Greenhouse) ─────────────────────────────────────────
   - name: "Chewy"
     careers_url: "https://www.chewy.com/jobs"
     api: "https://boards-api.greenhouse.io/v1/boards/chewy/jobs"
@@ -164,156 +144,141 @@ tracked_companies:
     api: "https://boards-api.greenhouse.io/v1/boards/wayfair/jobs"
     enabled: true
 
-  # ── Logistics & 3PL ─────────────────────────────────────────────────────────
-  - name: "XPO Logistics"
-    careers_url: "https://jobs.ashbyhq.com/xpo"
+  - name: "Instacart"
+    careers_url: "https://instacart.careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/instacart/jobs"
     enabled: true
 
-  - name: "C.H. Robinson"
-    careers_url: "https://jobs.chrobinson.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/chrobinson/jobs"
+  - name: "DoorDash"
+    careers_url: "https://careers.doordash.com"
+    api: "https://boards-api.greenhouse.io/v1/boards/doordash/jobs"
     enabled: true
 
-  - name: "Flexport"
-    careers_url: "https://jobs.ashbyhq.com/flexport"
+  - name: "Grubhub"
+    careers_url: "https://careers.grubhub.com"
+    api: "https://boards-api.greenhouse.io/v1/boards/grubhub/jobs"
     enabled: true
 
-  - name: "Stord"
-    careers_url: "https://jobs.ashbyhq.com/stord"
+  - name: "Gopuff"
+    careers_url: "https://gopuff.com/go/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/gopuff/jobs"
     enabled: true
 
-  - name: "ShipBob"
-    careers_url: "https://jobs.lever.co/shipbob"
+  - name: "Coupang"
+    careers_url: "https://www.coupang.jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/coupang/jobs"
     enabled: true
 
-  - name: "project44"
-    careers_url: "https://jobs.lever.co/project44"
-    enabled: true
-
-  - name: "Samsara"
-    careers_url: "https://jobs.ashbyhq.com/samsara"
-    enabled: true
-
-  # ── Consumer Goods & Manufacturing ──────────────────────────────────────────
-  - name: "Procter & Gamble"
-    careers_url: "https://us.pg.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/pg/jobs"
-    enabled: true
-
-  - name: "Unilever"
-    careers_url: "https://careers.unilever.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/unilever/jobs"
-    enabled: true
-
-  - name: "3M"
-    careers_url: "https://www.3m.com/3M/en_US/careers-us"
-    enabled: false
-
-  - name: "Honeywell"
-    careers_url: "https://careers.honeywell.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/honeywell/jobs"
-    enabled: true
-
-  - name: "General Mills"
-    careers_url: "https://jobs.ashbyhq.com/generalmills"
-    enabled: true
-
-  - name: "Kellogg's (Kellanova)"
-    careers_url: "https://jobs.lever.co/kellanova"
-    enabled: true
-
+  # ── Consumer Goods & Food (Greenhouse) ───────────────────────────────────────
   - name: "Mondelez"
     careers_url: "https://www.mondelezinternational.com/careers"
     api: "https://boards-api.greenhouse.io/v1/boards/mondelez/jobs"
     enabled: true
 
-  # ── Healthcare supply chain ──────────────────────────────────────────────────
-  - name: "McKesson"
-    careers_url: "https://mckesson.wd3.myworkdayjobs.com/en-US/McKesson_Careers"
-    enabled: false
-
-  - name: "Cardinal Health"
-    careers_url: "https://jobs.cardinalhealth.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/cardinalhealth/jobs"
+  - name: "Kraft Heinz"
+    careers_url: "https://www.kraftheinzcompany.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/kraftheinz/jobs"
     enabled: true
 
-  - name: "Medline"
-    careers_url: "https://jobs.ashbyhq.com/medline"
+  - name: "Impossible Foods"
+    careers_url: "https://jobs.greenhouse.io/impossiblefoods"
+    api: "https://boards-api.greenhouse.io/v1/boards/impossiblefoods/jobs"
     enabled: true
 
-  - name: "Henry Schein"
-    careers_url: "https://jobs.lever.co/henryschein"
+  - name: "Oatly"
+    careers_url: "https://jobs.greenhouse.io/oatly"
+    api: "https://boards-api.greenhouse.io/v1/boards/oatly/jobs"
     enabled: true
 
-  # ── Tech companies with strong ops teams ─────────────────────────────────────
-  - name: "Google / Alphabet"
-    careers_url: "https://www.google.com/about/careers/applications/jobs"
-    api: "https://boards-api.greenhouse.io/v1/boards/google/jobs"
-    enabled: true
-
-  - name: "Microsoft"
-    careers_url: "https://jobs.careers.microsoft.com"
-    enabled: false
-
-  - name: "Apple"
-    careers_url: "https://jobs.apple.com"
-    enabled: false
-
+  # ── Tech / SaaS with strong ops teams (Greenhouse) ───────────────────────────
   - name: "Salesforce"
-    careers_url: "https://jobs.lever.co/salesforce"
+    careers_url: "https://salesforce.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/salesforce/jobs"
     enabled: true
 
-  - name: "Stripe"
-    careers_url: "https://jobs.ashbyhq.com/stripe"
+  - name: "HubSpot"
+    careers_url: "https://www.hubspot.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/hubspot/jobs"
     enabled: true
 
-  - name: "Shopify"
-    careers_url: "https://jobs.ashbyhq.com/shopify"
+  - name: "Twilio"
+    careers_url: "https://www.twilio.com/en-us/company/jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/twilio/jobs"
     enabled: true
 
-  - name: "Faire"
-    careers_url: "https://jobs.ashbyhq.com/faire"
+  - name: "Zendesk"
+    careers_url: "https://jobs.zendesk.com"
+    api: "https://boards-api.greenhouse.io/v1/boards/zendesk/jobs"
     enabled: true
 
-  - name: "Netsuite (Oracle)"
-    careers_url: "https://jobs.lever.co/netsuite"
+  - name: "Asana"
+    careers_url: "https://asana.com/jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/asana/jobs"
     enabled: true
 
-  # ── Financial services with strong ops / strategy ───────────────────────────
-  - name: "JPMorgan Chase"
-    careers_url: "https://jobs.ashbyhq.com/jpmorgan"
+  - name: "Figma"
+    careers_url: "https://www.figma.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/figma/jobs"
     enabled: true
 
-  - name: "Goldman Sachs"
-    careers_url: "https://www.goldmansachs.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/goldmansachs/jobs"
+  - name: "Brex"
+    careers_url: "https://www.brex.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/brex/jobs"
     enabled: true
 
-  - name: "American Express"
-    careers_url: "https://jobs.ashbyhq.com/americanexpress"
+  - name: "Plaid"
+    careers_url: "https://plaid.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/plaid/jobs"
     enabled: true
 
-  - name: "Visa"
-    careers_url: "https://jobs.ashbyhq.com/visa"
+  - name: "Rippling"
+    careers_url: "https://www.rippling.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/rippling/jobs"
     enabled: true
 
-  - name: "PayPal"
-    careers_url: "https://jobs.ashbyhq.com/paypal"
+  - name: "Lattice"
+    careers_url: "https://lattice.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/lattice/jobs"
     enabled: true
 
-  # ── Startups with strong operations growth ───────────────────────────────────
-  - name: "Relativity Space"
-    careers_url: "https://jobs.lever.co/relativity"
+  # ── Healthcare & Life Sciences (Greenhouse) ───────────────────────────────────
+  - name: "Hims & Hers"
+    careers_url: "https://www.forhims.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/hims/jobs"
     enabled: true
 
-  - name: "Veho"
-    careers_url: "https://jobs.ashbyhq.com/veho"
+  - name: "Ro"
+    careers_url: "https://ro.co/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/ro/jobs"
     enabled: true
 
-  - name: "Ware2Go (UPS)"
-    careers_url: "https://jobs.ashbyhq.com/ware2go"
+  - name: "Coupa Software"
+    careers_url: "https://www.coupa.com/company/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/coupa/jobs"
     enabled: true
 
-  - name: "Nautilus Labs"
-    careers_url: "https://jobs.lever.co/nautilus"
+  - name: "GHX"
+    careers_url: "https://ghx.com/about/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/ghx/jobs"
+    enabled: true
+
+  # ── Consulting / Professional Services (Greenhouse) ──────────────────────────
+  - name: "West Monroe"
+    careers_url: "https://www.westmonroe.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/westmonroe/jobs"
+    enabled: true
+
+  - name: "Protiviti"
+    careers_url: "https://www.protiviti.com/us-en/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/protiviti/jobs"
+    enabled: true
+
+  - name: "FTI Consulting"
+    careers_url: "https://www.fticonsulting.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/fticonsulting/jobs"
+    enabled: true
+
+  - name: "Slalom"
+    careers_url: "https://www.slalom.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/slalom/jobs"
     enabled: true
