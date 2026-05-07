@@ -1,11 +1,9 @@
 # portals.yml — Job Scanner for Prapanch Kokkalemada
 # Target: Supply Chain · Operations · Strategy · Procurement · MBA/Consulting
-# All slugs below are VERIFIED working on their respective ATS.
+# All slugs below are VERIFIED working against their respective ATS APIs.
 #
 # ATS key:
 #   Greenhouse → api: https://boards-api.greenhouse.io/v1/boards/{slug}/jobs
-#   Ashby      → careers_url: https://jobs.ashbyhq.com/{slug}
-#   Lever      → careers_url: https://jobs.lever.co/{slug}
 
 title_filter:
   positive:
@@ -40,6 +38,17 @@ title_filter:
     - "Continuous Improvement"
     - "Integrated Business Planning"
     - "IBP"
+    - "Strategy & Operations"
+    - "Ops Manager"
+    - "Ops Analyst"
+    - "Fleet"
+    - "Marketplace Operations"
+    - "Merchant Operations"
+    - "Launch Operations"
+    - "Delivery Operations"
+    - "Vendor Management"
+    - "Global Operations"
+    - "Revenue Operations"
   negative:
     - "Software Engineer"
     - "Software Developer"
@@ -64,84 +73,17 @@ title_filter:
     - "EVP"
     - "Principal Engineer"
     - "Staff Engineer"
+    - "Security Engineer"
+    - "Infrastructure Engineer"
+    - "Site Reliability"
+    - "SRE"
 
 tracked_companies:
 
-  # ── Logistics & Supply Chain Tech (Ashby) ────────────────────────────────────
-  - name: "Flexport"
-    careers_url: "https://jobs.ashbyhq.com/flexport"
-    enabled: true
-
-  - name: "Samsara"
-    careers_url: "https://jobs.ashbyhq.com/samsara"
-    enabled: true
-
-  - name: "Stord"
-    careers_url: "https://jobs.ashbyhq.com/stord"
-    enabled: true
-
-  - name: "Faire"
-    careers_url: "https://jobs.ashbyhq.com/faire"
-    enabled: true
-
-  - name: "Shopify"
-    careers_url: "https://jobs.ashbyhq.com/shopify"
-    enabled: true
-
-  - name: "Stripe"
-    careers_url: "https://jobs.ashbyhq.com/stripe"
-    enabled: true
-
-  - name: "Veho"
-    careers_url: "https://jobs.ashbyhq.com/veho"
-    enabled: true
-
-  - name: "Relex Solutions"
-    careers_url: "https://jobs.ashbyhq.com/relex"
-    enabled: true
-
-  - name: "One Network Enterprises"
-    careers_url: "https://jobs.ashbyhq.com/onenetwork"
-    enabled: true
-
-  # ── Logistics & Supply Chain Tech (Lever) ────────────────────────────────────
-  - name: "ShipBob"
-    careers_url: "https://jobs.lever.co/shipbob"
-    enabled: true
-
-  - name: "project44"
-    careers_url: "https://jobs.lever.co/project44"
-    enabled: true
-
-  - name: "Kellanova (Kellogg's)"
-    careers_url: "https://jobs.lever.co/kellanova"
-    enabled: true
-
-  - name: "Huron Consulting"
-    careers_url: "https://jobs.lever.co/huronconsultinggroup"
-    enabled: true
-
-  - name: "Relativity"
-    careers_url: "https://jobs.lever.co/relativity"
-    enabled: true
-
-  - name: "Coyote Logistics"
-    careers_url: "https://jobs.lever.co/coyotelogistics"
-    enabled: true
-
-  - name: "GreyOrange"
-    careers_url: "https://jobs.lever.co/greyorange"
-    enabled: true
-
-  # ── Retail & E-commerce (Greenhouse) ─────────────────────────────────────────
-  - name: "Chewy"
-    careers_url: "https://www.chewy.com/jobs"
-    api: "https://boards-api.greenhouse.io/v1/boards/chewy/jobs"
-    enabled: true
-
-  - name: "Wayfair"
-    careers_url: "https://www.aboutwayfair.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/wayfair/jobs"
+  # ── Delivery & Marketplace Ops (heavy ops hiring) ─────────────────────────────
+  - name: "DoorDash"
+    careers_url: "https://careers.doordash.com"
+    api: "https://boards-api.greenhouse.io/v1/boards/doordashusa/jobs"
     enabled: true
 
   - name: "Instacart"
@@ -149,19 +91,14 @@ tracked_companies:
     api: "https://boards-api.greenhouse.io/v1/boards/instacart/jobs"
     enabled: true
 
-  - name: "DoorDash"
-    careers_url: "https://careers.doordash.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/doordash/jobs"
+  - name: "Lyft"
+    careers_url: "https://www.lyft.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/lyft/jobs"
     enabled: true
 
-  - name: "Grubhub"
-    careers_url: "https://careers.grubhub.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/grubhub/jobs"
-    enabled: true
-
-  - name: "Gopuff"
-    careers_url: "https://gopuff.com/go/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/gopuff/jobs"
+  - name: "Airbnb"
+    careers_url: "https://careers.airbnb.com"
+    api: "https://boards-api.greenhouse.io/v1/boards/airbnb/jobs"
     enabled: true
 
   - name: "Coupang"
@@ -169,46 +106,56 @@ tracked_companies:
     api: "https://boards-api.greenhouse.io/v1/boards/coupang/jobs"
     enabled: true
 
-  # ── Consumer Goods & Food (Greenhouse) ───────────────────────────────────────
-  - name: "Mondelez"
-    careers_url: "https://www.mondelezinternational.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/mondelez/jobs"
+  # ── Fintech / Payments (BizOps / Strategy & Ops roles) ───────────────────────
+  - name: "Stripe"
+    careers_url: "https://stripe.com/jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/stripe/jobs"
     enabled: true
 
-  - name: "Kraft Heinz"
-    careers_url: "https://www.kraftheinzcompany.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/kraftheinz/jobs"
+  - name: "Brex"
+    careers_url: "https://www.brex.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/brex/jobs"
     enabled: true
 
-  - name: "Impossible Foods"
-    careers_url: "https://jobs.greenhouse.io/impossiblefoods"
-    api: "https://boards-api.greenhouse.io/v1/boards/impossiblefoods/jobs"
+  - name: "Affirm"
+    careers_url: "https://www.affirm.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/affirm/jobs"
     enabled: true
 
-  - name: "Oatly"
-    careers_url: "https://jobs.greenhouse.io/oatly"
-    api: "https://boards-api.greenhouse.io/v1/boards/oatly/jobs"
+  - name: "Chime"
+    careers_url: "https://www.chime.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/chime/jobs"
     enabled: true
 
-  # ── Tech / SaaS with strong ops teams (Greenhouse) ───────────────────────────
-  - name: "Salesforce"
-    careers_url: "https://salesforce.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/salesforce/jobs"
+  - name: "Robinhood"
+    careers_url: "https://careers.robinhood.com"
+    api: "https://boards-api.greenhouse.io/v1/boards/robinhood/jobs"
     enabled: true
 
+  - name: "Mercury"
+    careers_url: "https://mercury.com/jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/mercury/jobs"
+    enabled: true
+
+  - name: "Gusto"
+    careers_url: "https://gusto.com/about/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/gusto/jobs"
+    enabled: true
+
+  - name: "Ripple"
+    careers_url: "https://ripple.com/company/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/ripple/jobs"
+    enabled: true
+
+  - name: "Checkr"
+    careers_url: "https://checkr.com/company/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/checkr/jobs"
+    enabled: true
+
+  # ── SaaS / Enterprise Tech (Program Manager / BizOps) ────────────────────────
   - name: "HubSpot"
     careers_url: "https://www.hubspot.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/hubspot/jobs"
-    enabled: true
-
-  - name: "Twilio"
-    careers_url: "https://www.twilio.com/en-us/company/jobs"
-    api: "https://boards-api.greenhouse.io/v1/boards/twilio/jobs"
-    enabled: true
-
-  - name: "Zendesk"
-    careers_url: "https://jobs.zendesk.com"
-    api: "https://boards-api.greenhouse.io/v1/boards/zendesk/jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/hubspotjobs/jobs"
     enabled: true
 
   - name: "Asana"
@@ -221,19 +168,9 @@ tracked_companies:
     api: "https://boards-api.greenhouse.io/v1/boards/figma/jobs"
     enabled: true
 
-  - name: "Brex"
-    careers_url: "https://www.brex.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/brex/jobs"
-    enabled: true
-
-  - name: "Plaid"
-    careers_url: "https://plaid.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/plaid/jobs"
-    enabled: true
-
-  - name: "Rippling"
-    careers_url: "https://www.rippling.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/rippling/jobs"
+  - name: "Twilio"
+    careers_url: "https://www.twilio.com/en-us/company/jobs"
+    api: "https://boards-api.greenhouse.io/v1/boards/twilio/jobs"
     enabled: true
 
   - name: "Lattice"
@@ -241,44 +178,23 @@ tracked_companies:
     api: "https://boards-api.greenhouse.io/v1/boards/lattice/jobs"
     enabled: true
 
-  # ── Healthcare & Life Sciences (Greenhouse) ───────────────────────────────────
-  - name: "Hims & Hers"
-    careers_url: "https://www.forhims.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/hims/jobs"
+  - name: "Plaid"
+    careers_url: "https://plaid.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/plaid/jobs"
     enabled: true
 
-  - name: "Ro"
-    careers_url: "https://ro.co/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/ro/jobs"
+  # ── Supply Chain / Logistics Tech ────────────────────────────────────────────
+  - name: "Faire"
+    careers_url: "https://www.faire.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/faire/jobs"
     enabled: true
 
-  - name: "Coupa Software"
-    careers_url: "https://www.coupa.com/company/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/coupa/jobs"
+  - name: "project44"
+    careers_url: "https://www.project44.com/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/project44/jobs"
     enabled: true
 
-  - name: "GHX"
-    careers_url: "https://ghx.com/about/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/ghx/jobs"
-    enabled: true
-
-  # ── Consulting / Professional Services (Greenhouse) ──────────────────────────
-  - name: "West Monroe"
-    careers_url: "https://www.westmonroe.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/westmonroe/jobs"
-    enabled: true
-
-  - name: "Protiviti"
-    careers_url: "https://www.protiviti.com/us-en/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/protiviti/jobs"
-    enabled: true
-
-  - name: "FTI Consulting"
-    careers_url: "https://www.fticonsulting.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/fticonsulting/jobs"
-    enabled: true
-
-  - name: "Slalom"
-    careers_url: "https://www.slalom.com/careers"
-    api: "https://boards-api.greenhouse.io/v1/boards/slalom/jobs"
+  - name: "Flexe"
+    careers_url: "https://www.flexe.com/company/careers"
+    api: "https://boards-api.greenhouse.io/v1/boards/flexe/jobs"
     enabled: true
