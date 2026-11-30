@@ -1,8 +1,8 @@
 @echo off
-title Punch's Resume Builder
+title PunchCAREER
 echo.
 echo  ============================================
-echo   Punch's Resume Builder - Starting up...
+echo   PunchCAREER - Starting up...
 echo  ============================================
 echo.
 echo  The app will open in your browser shortly.

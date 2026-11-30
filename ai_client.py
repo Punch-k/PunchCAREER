@@ -1,5 +1,5 @@
 """
-ai_client.py — Multi-provider AI abstraction for Punch Resume Builder
+ai_client.py — Multi-provider AI abstraction for PunchCAREER
 ======================================================================
 Provider tiers:
 

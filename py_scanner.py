@@ -28,7 +28,7 @@ from urllib.parse import urlparse
 import requests
 
 TIMEOUT = 12  # seconds per API call
-HEADERS = {"User-Agent": "punch-resume-builder/1.0 (job-scanner)"}
+HEADERS = {"User-Agent": "punchcareer/1.0 (job-scanner)"}
 
 
 # ── Date helpers ──────────────────────────────────────────────────────────────

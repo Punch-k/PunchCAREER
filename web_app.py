@@ -1,5 +1,5 @@
 """
-web_app.py — Career-Ops Web Interface (production-ready)
+web_app.py — PunchCAREER Web Interface (production-ready)
 =========================================================
 Tabs: Dashboard · Evaluate · Resume · Tracker · Reports · Pipeline · Scanner
 
@@ -332,7 +332,7 @@ def _render_table(lines: list) -> str:
 
 PIN_HTML = """<!DOCTYPE html><html><head><meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Career-Ops · Login</title>
+<title>PunchCAREER · Login</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:system-ui,sans-serif;background:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh}
@@ -343,7 +343,7 @@ input:focus{border-color:#6366f1}
 button{margin-top:16px;width:100%;padding:14px;font-size:1rem;font-weight:600;background:#6366f1;color:white;border:none;border-radius:8px;cursor:pointer}
 button:hover{background:#4f46e5}.err{color:#f87171;margin-top:12px;font-size:.9rem}
 </style></head><body><div class="box">
-<h1>Career-Ops</h1><p>Enter your access PIN</p>
+<h1>PunchCAREER</h1><p>Enter your access PIN</p>
 <form method="post">
   <input type="password" name="pin" maxlength="8" autofocus placeholder="••••">
   <button>Unlock</button>
@@ -384,7 +384,7 @@ def _shell():
         )
     return f"""<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Career-Ops · Punch Kokkalemada</title>
+<title>PunchCAREER · Punch Kokkalemada</title>
 <style>
 *{{box-sizing:border-box;margin:0;padding:0}}
 :root{{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#6366f1;--green:#22c55e;--red:#ef4444;--yellow:#eab308}}
@@ -537,7 +537,7 @@ select{{cursor:pointer}}
 <aside class="sidebar">
   <div class="logo">
     <span class="logo-icon">🚀</span>
-    <span class="logo-text">Career-Ops</span>
+    <span class="logo-text">PunchCAREER</span>
   </div>
   <nav>
     <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
@@ -994,7 +994,7 @@ def tab_dashboard():
         return stat_tiles + recent_applied_section + """
         <div class="welcome-card">
           <div class="icon">🚀</div>
-          <h3>Welcome to Career-Ops!</h3>
+          <h3>Welcome to PunchCAREER!</h3>
           <p style="margin-bottom:24px;line-height:1.7">No applications yet — start by evaluating a job description.<br>
           Paste a job URL or description in the Evaluate tab to begin.</p>
           <button class="btn btn-primary" onclick="showTab('evaluate')">⚡ Evaluate a JD</button>
@@ -2165,7 +2165,7 @@ def scan_test():
     for slug, name in slugs:
         url = f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"
         try:
-            r = req.get(url, timeout=10, headers={"User-Agent": "punch-resume-builder/1.0"})
+            r = req.get(url, timeout=10, headers={"User-Agent": "punchcareer/1.0"})
             jobs = r.json().get("jobs", []) if r.status_code == 200 else []
             results[name] = {"status": r.status_code, "total_jobs": len(jobs),
                              "sample": [j.get("title") for j in jobs[:5]]}
@@ -2541,7 +2541,7 @@ if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5050))
     if not RENDER:
         pin_display = APP_PIN if APP_PIN else "(none — open access)"
-        print(f"\n  Career-Ops Web App")
+        print(f"\n  PunchCAREER")
         print(f"  URL : http://localhost:{port}")
         print(f"  PIN : {pin_display}")
         print(f"  Press Ctrl+C to stop\n")

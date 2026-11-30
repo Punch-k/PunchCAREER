@@ -36,7 +36,7 @@ import requests
 from personal import personal_path
 
 BASE = Path(__file__).parent
-UA = "punch-resume-builder/2.0 (+https://github.com/Punch-k/punch-resume-builder; job search for one person)"
+UA = "punchcareer/2.0 (+https://github.com/Punch-k/PunchCAREER; job search for one person)"
 TIMEOUT = 20
 _session = requests.Session()
 _session.headers.update({"User-Agent": UA})
