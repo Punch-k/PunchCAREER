@@ -599,8 +599,7 @@ def extract_jd_keywords(jd_text: str) -> list:
     text = jd_text.lower()
 
     # Split into sentences/clauses on punctuation so bigrams don't cross clause boundaries
-    clauses = re.split(r"[,;.()/|
-]+", text)
+    clauses = re.split(r"[,;.()/|\n]+", text)
 
     cutoff = max(1, len(text) // 5)
     early_words = set(re.findall(r"[a-z][a-z0-9&+#]{0,}", text[:cutoff]))

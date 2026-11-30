@@ -79,7 +79,7 @@ The rules below codify what that template requires so HTML generation matches it
 
 \- Bullet list format
 
-\- Always include work authorization as last bullet: "Work Authorization: (set in config/personal.yml)"
+\- Always include work authorization as last bullet: the `work_authorization` line from `config/personal.yml`
 
 
 \## Page Fill Target

@@ -4,7 +4,7 @@
 
 **Do NOT open a public issue for security vulnerabilities.**
 
-Instead, please email **prapanch.kokkalemada@gmail.com** with:
+Instead, please email **[report privately(https://github.com/Punch-k/punch-resume-builder/security/advisories/new) (GitHub private vulnerability report)** with:
 
 1. Description of the vulnerability
 2. Steps to reproduce

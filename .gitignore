@@ -37,3 +37,12 @@ bun.lock
 .claude/memory/
 career-dashboard
 package-lock.json
+
+# Punch fork: personal files stay local (use Render Secret Files when hosted)
+cv.md
+config/personal.yml
+config/ai_settings.json
+tracker/
+private/
+__pycache__/
+*.pyc

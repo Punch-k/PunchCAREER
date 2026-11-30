@@ -1,0 +1,4 @@
+# Copy to config/personal.yml (gitignored) and fill in. Used on every generated resume.
+contact: "City, ST  •  555-555-0100  •  you@example.com  •  linkedin.com/in/your-profile  •  your-portfolio-url"
+# Leave empty to omit the line. Example: "Work Authorization: authorized to work in the US; no sponsorship required."
+work_authorization: ""

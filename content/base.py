@@ -10,11 +10,13 @@ NEVER edit bullets here to match a specific JD — that's tailor.py's job.
 This file is the single source of truth for all factual claims and metrics.
 """
 
+from personal import load_personal
+_PERSONAL = load_personal()   # config/personal.yml (gitignored): contact line, work authorization
+
 # ── PROFILE (static) ─────────────────────────────────────────────────────────
 
 NAME        = "Prapanch (Punch) Kokkalemada"
-CONTACT     = ("East Lansing, MI  •  555-555-0100  •  you@example.com  •  "
-               "linkedin.com/in/prapanchkokkalemada  •  punch-k.github.io/Portfolio/")
+CONTACT     = _PERSONAL["contact"]
 
 EDUCATION = [
     {
@@ -33,7 +35,7 @@ ADDITIONAL = [
     "President, Graduate Supply Chain Management Association (GSCMA); MBA Association Rep; "
     "Broad Consulting Club; Global Student Ambassador.",
     "President of Community Engagement, National Institute of Engineering; Captain, Varsity Soccer Team.",
-    "Work Authorization: (set in config/personal.yml)",
+    *([_PERSONAL["work_authorization"]] if _PERSONAL["work_authorization"] else []),
 ]
 
 # ── SKILL POOL ────────────────────────────────────────────────────────────────

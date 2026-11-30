@@ -22,6 +22,12 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+import hashlib
+import hmac
+import time as _time
+
+from personal import personal_path
+
 from flask import (
     Flask, request, jsonify, send_file,
     render_template_string, session, redirect, Response,
@@ -63,6 +69,8 @@ def ensure_data_files():
 
     # Auto-copy portals.yml from template if missing
     portals = BASE / "portals.yml"
+    if personal_path("portals.yml").exists():
+        portals = personal_path("portals.yml")
     portals_template = BASE / "templates" / "portals.example.yml"
     if not portals.exists() and portals_template.exists():
         import shutil
@@ -70,6 +78,8 @@ def ensure_data_files():
 
     # Auto-copy _profile.md from template if missing
     profile = BASE / "modes" / "_profile.md"
+    if personal_path("modes/_profile.md").exists():
+        profile = personal_path("modes/_profile.md")
     profile_template = BASE / "modes" / "_profile.template.md"
     if not profile.exists() and profile_template.exists():
         import shutil
@@ -79,8 +89,14 @@ ensure_data_files()
 
 # ── Auth ──────────────────────────────────────────────────────────────────────
 
+_PIN_TOKEN = hashlib.sha256(f"pin:{APP_PIN}".encode()).hexdigest()[:24] if APP_PIN else ""
+_FAILS: dict = {}          # ip -> (count, first_fail_time); 5 wrong PINs lock that IP for 10 minutes
+
+
 def pin_required():
-    return APP_PIN and session.get("authed") != APP_PIN
+    if HOSTED and not APP_PIN:
+        return True        # fail closed: a hosted app without APP_PIN would expose your CV and API keys
+    return bool(APP_PIN) and session.get("authed") != _PIN_TOKEN
 
 def gate():
     if pin_required():
@@ -89,7 +105,7 @@ def gate():
 # ── Data helpers ──────────────────────────────────────────────────────────────
 
 def read_file(rel):
-    p = BASE / rel
+    p = personal_path(rel)
     return p.read_text(encoding="utf-8") if p.exists() else ""
 
 def parse_tracker():
@@ -337,10 +353,18 @@ button:hover{background:#4f46e5}.err{color:#f87171;margin-top:12px;font-size:.9r
 @app.route("/pin", methods=["GET", "POST"])
 def pin():
     error = False
+    if HOSTED and not APP_PIN:
+        return "Set APP_PIN in the Render dashboard (Environment) to open this app.", 503
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "").split(",")[0].strip()
+    n, t0 = _FAILS.get(ip, (0, 0.0))
+    if n >= 5 and _time.time() - t0 < 600:
+        return "Too many wrong PINs. Try again in 10 minutes.", 429
     if request.method == "POST":
-        if request.form.get("pin") == APP_PIN:
-            session["authed"] = APP_PIN
+        if hmac.compare_digest(request.form.get("pin", ""), APP_PIN):
+            _FAILS.pop(ip, None)
+            session["authed"] = _PIN_TOKEN   # a token derived from the PIN, never the PIN itself
             return redirect("/")
+        _FAILS[ip] = (n + 1 if _time.time() - t0 < 600 else 1, t0 if n and _time.time() - t0 < 600 else _time.time())
         error = True
     return render_template_string(PIN_HTML, error=error)
 
@@ -823,9 +847,9 @@ def _setup_status_card():
     _provider = get_active_provider(_ai_cfg)
     _provider_labels = {"anthropic": "Anthropic Claude", "openai": "OpenAI", "ollama": "Ollama (local)"}
     has_ai      = has_valid_config(_ai_cfg)
-    has_cv      = (BASE / "cv.md").exists()
-    has_portals = (BASE / "portals.yml").exists()
-    has_profile = (BASE / "modes" / "_profile.md").exists()
+    has_cv      = personal_path("cv.md").exists()
+    has_portals = personal_path("portals.yml").exists()
+    has_profile = personal_path("modes/_profile.md").exists()
     storage_msg = (
         "Data is stored on this server but <strong>resets on redeploy</strong>. "
         "Run locally for persistent tracker/reports."
@@ -870,7 +894,7 @@ def health():
     return jsonify(
         ok=True,
         hosted=HOSTED,
-        cv=(BASE / "cv.md").exists(),
+        cv=personal_path("cv.md").exists(),
         ai_provider=get_active_provider(_s),
         ai_configured=has_valid_config(_s),
     )
@@ -2134,6 +2158,7 @@ def reports_read():
 @app.route("/api/scan-test")
 def scan_test():
     """Hit one Greenhouse endpoint directly and return raw result — for debugging."""
+    if g := gate(): return g
     import requests as req
     results = {}
     slugs = [("doordashusa", "DoorDash"), ("instacart", "Instacart"), ("stripe", "Stripe")]
@@ -2146,8 +2171,8 @@ def scan_test():
                              "sample": [j.get("title") for j in jobs[:5]]}
         except Exception as e:
             results[name] = {"error": str(e)}
-    portals_path = str(BASE / "portals.yml")
-    portals_exists = (BASE / "portals.yml").exists()
+    portals_path = str(personal_path("portals.yml"))
+    portals_exists = personal_path("portals.yml").exists()
     return jsonify(portals_exists=portals_exists, portals_path=portals_path, greenhouse_test=results)
 
 # ── SSE: Scanner ──────────────────────────────────────────────────────────────
@@ -2160,7 +2185,7 @@ def stream_scan():
             mimetype="text/event-stream"
         )
 
-    portals_path = str(BASE / "portals.yml")
+    portals_path = str(personal_path("portals.yml"))
     try:
         posted_within_hours = int(request.args.get("hours", 24))
     except ValueError:

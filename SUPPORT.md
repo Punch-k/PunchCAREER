@@ -10,7 +10,7 @@ career-ops is an open source project maintained in limited time. Here's how to g
 | **Feature idea** | [GitHub Issues](https://github.com/Punch-k/punch-resume-builder/issues) — use the Feature Request template |
 | **How do I...?** | [GitHub Discussions](https://github.com/Punch-k/punch-resume-builder/discussions) or [Discord](https://discord.gg/8pRpHETxa4) |
 | **Setup help** | Check [docs/SETUP.md](docs/SETUP.md) first, then ask in [Discord](https://discord.gg/8pRpHETxa4) |
-| **Security vulnerability** | Email prapanch.kokkalemada@gmail.com — see [SECURITY.md](SECURITY.md) |
+| **Security vulnerability** | Email Report privately at https://github.com/Punch-k/punch-resume-builder/security/advisories/new — see [SECURITY.md](SECURITY.md) |
 
 ## Before opening an issue
 

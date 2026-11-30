@@ -2,9 +2,7 @@
 
 ## Origin
 
-This system was built and used by [Punch-k](https://punch-k.github.io/Portfolio/) to evaluate 740+ job offers, generate 100+ tailored CVs, and land a Head of Applied AI role. The archetypes, scoring logic, negotiation scripts, and proof point structure all reflect his specific career search in AI/automation roles.
-
-The portfolio that goes with this system is also open source: [cv-santiago](https://github.com/Punch-k/punch-resume-builder).
+This is a fork of [Career-Ops](https://github.com/career-ops-hq/career-ops) by Santiago Fernández de Valderrama (MIT). The original modes, archetypes, scoring logic and negotiation scripts are his. This fork adds a Python web app (Flask, deployable on Render), multi-provider AI (Groq, Cerebras, Anthropic, OpenAI, Ollama), a Python job scanner and a .docx resume builder, and is tuned by Prapanch (Punch) Kokkalemada for supply chain, operations and strategy roles.
 
 **It will work out of the box, but it's designed to be made yours.** If the archetypes don't match your career, the modes are in the wrong language, or the scoring doesn't fit your priorities -- just ask. You (AI Agent) can edit the user's files. The user says "change the archetypes to data engineering roles" and you do it. That's the whole point.
 
@@ -167,7 +165,7 @@ Once all files exist, confirm:
 >
 > Everything is customizable — just ask me to change anything.
 >
-> Tip: Having a personal portfolio dramatically improves your job search. If you don't have one yet, the author's portfolio is also open source: github.com/Punch-k/punch-resume-builder — feel free to fork it and make it yours."
+> Tip: Having a personal portfolio dramatically improves your job search."
 
 Then suggest automation:
 > "Want me to scan for new offers automatically? I can set up a recurring scan every few days so you don't miss anything. Just say 'scan every 3 days' and I'll configure it."

@@ -11,7 +11,8 @@ import os
 import re
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-_DEFAULT_CV = os.path.join(_HERE, "cv.md")
+from personal import personal_path
+_DEFAULT_CV = str(personal_path("cv.md"))   # local cv.md, or the Render secret file
 
 # Matches both escaped (\*\*text\*\*) and plain (**text**) markdown bold/italic,
 # because some Markdown renderers escape asterisks in raw files.
