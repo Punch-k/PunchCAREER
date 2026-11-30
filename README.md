@@ -1,4 +1,6 @@
-# Punch Resume Builder
+# [Punch Resume Builder](https://punch-resume-builder.onrender.com)
+
+**Live app: [punch-resume-builder.onrender.com](https://punch-resume-builder.onrender.com)** (PIN-protected)
 
 A job-search web app for tailoring a resume to every role, scoring fit, scanning company job boards and tracking applications. It runs on your laptop or on Render's free tier, and works with free AI models (Groq, Cerebras) or paid ones (Claude, OpenAI).
 
