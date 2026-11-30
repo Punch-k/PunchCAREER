@@ -1,0 +1,15 @@
+# Copy to companies.yml (gitignored). One entry per employer: its careers page is enough.
+# The scanner finds the job system behind it (Workday, Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee),
+# or tries the company name on Greenhouse/Lever/Ashby when the page hides it.
+# Title filters come from portals.yml (title_filter.positive / negative).
+companies:
+  - name: NVIDIA
+    careers_url: https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite
+  - name: Target
+    careers_url: https://target.wd5.myworkdayjobs.com/targetcareers
+  - name: Airbnb
+    careers_url: https://careers.airbnb.com/positions/
+  # Optional: skip detection when you know the board
+  # - name: Example Co
+  #   ats: greenhouse        # greenhouse | lever | ashby | smartrecruiters | recruitee | workday
+  #   slug: exampleco        # board name, or the full Workday careers URL for workday

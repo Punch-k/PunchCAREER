@@ -46,3 +46,6 @@ tracker/
 private/
 __pycache__/
 *.pyc
+companies.yml
+data/jobs.*
+data/seen_jobs.json
