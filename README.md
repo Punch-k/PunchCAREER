@@ -4,9 +4,7 @@
 
 A job-search web app for tailoring a resume to every role, scoring fit, scanning company job boards and tracking applications. It runs on your laptop or on Render's free tier, and works with free AI models (Groq, Cerebras) or paid ones (Claude, OpenAI).
 
-This is a fork of **[Career-Ops](https://github.com/career-ops-hq/career-ops)** by Santiago Fernández de Valderrama (MIT licence). Career-Ops is a Claude Code job-search system: evaluation modes, archetypes, scoring, the story bank, the Go dashboard and the Node scripts in this repo are his work and its contributors'. I forked it in April 2026 and built a hosted web app and a Python toolchain around it for my own search in supply chain, operations and strategy roles.
-
-## What I added
+## Features
 
 | Area | What it does |
 |---|---|
@@ -40,12 +38,12 @@ Render's free disk is wiped on every deploy, so trackers and reports written on 
 
 Your CV, profile, contact details, portals, tracker, reports and generated resumes are all gitignored (see `.gitignore` and `personal.py`). Nothing personal is needed in the repository for the app to run.
 
-## Using the original Career-Ops workflow
+## Claude Code workflow
 
-Everything from upstream still works from Claude Code in this folder (`/career-ops`, `modes/`, `batch/`, the Go dashboard). See [CLAUDE.md](CLAUDE.md) and the [upstream project](https://github.com/career-ops-hq/career-ops), which has moved well beyond the version this fork started from.
+The `/career-ops` command, `modes/`, `batch/` and the Go dashboard work from Claude Code in this folder. See [CLAUDE.md](CLAUDE.md).
 
 ## Licence
 
-MIT. Original work copyright (c) 2026 Santiago Fernández de Valderrama; additions copyright (c) 2026 Prapanch Kokkalemada. See [LICENSE](LICENSE) and [LEGAL_DISCLAIMER.md](LEGAL_DISCLAIMER.md).
+MIT. The Claude Code modes, scripts and dashboard come from [Career-Ops](https://github.com/career-ops-hq/career-ops) (copyright (c) 2026 Santiago Fernández de Valderrama, MIT); the web app, AI client, scanner, tailoring and resume builder are copyright (c) 2026 Prapanch Kokkalemada. See [LICENSE](LICENSE) and [LEGAL_DISCLAIMER.md](LEGAL_DISCLAIMER.md).
 
 [Portfolio](https://punch-k.github.io/Portfolio/) · [LinkedIn](https://www.linkedin.com/in/prapanchkokkalemada/)
