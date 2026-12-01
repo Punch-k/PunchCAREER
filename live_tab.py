@@ -24,7 +24,7 @@ import sheet
 bp = Blueprint("live_tab", __name__)
 MAX_YEARS = 4                       # roles asking more are out of scope (user, 2026-11-30)
 SENIOR = re.compile(r"\b(senior|sr\.?|staff|principal|director|head of|vp|vice president)\b", re.I)
-FOREIGN = re.compile(r"germany|india|united-kingdom|ireland|france|netherlands|spain|italy|poland|singapore|japan|china|"
+FOREIGN = re.compile(r"germany|\bindia\b|united-kingdom|ireland|france|netherlands|spain|italy|poland|singapore|japan|china|"
                      r"australia|mexico|brazil|israel|switzerland|korea|taiwan|philippines|malaysia|bangalore|bengaluru|"
                      r"hyderabad|london|dublin|paris|munich|garching|berlin|tokyo|shanghai|sydney", re.I)
 NEEDS_OPTIONS = ["Applied", "Interview", "Offer", "Rejected", "Withdrawn", "Skipped"]
