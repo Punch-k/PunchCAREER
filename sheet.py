@@ -122,3 +122,18 @@ def counts() -> dict:
         s = (r.get("Status") or "").strip() or "Unknown"
         c[s] = c.get(s, 0) + 1
     return c
+
+
+def update_exact(tab: str, row_no: int, company: str, fields: dict) -> dict:
+    """Change cells on one known row (the bridge refuses if that row's Company no longer matches). Never deletes."""
+    _cache.clear()
+    r = requests.post(os.environ["SHEET_WEBAPP_URL"], json={"token": os.environ["SHEET_TOKEN"], "tab": tab, "_row": row_no,
+                                                            "row": {"Company": company, **fields}}, timeout=60)
+    return r.json()
+
+
+def append_rows(tab: str, rows_: list[dict]) -> dict:
+    """Append rows to a tab; the bridge skips Job URLs already in it."""
+    _cache.clear()
+    r = requests.post(os.environ["SHEET_WEBAPP_URL"], json={"token": os.environ["SHEET_TOKEN"], "tab": tab, "rows": rows_}, timeout=120)
+    return r.json()

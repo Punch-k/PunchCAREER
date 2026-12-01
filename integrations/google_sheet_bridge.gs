@@ -78,10 +78,16 @@ function doPost(e) {
       return json_({ ok: true, appended: add.length });
     }
     const row = body.row || {};
+    const realUrl = u => u && /^https?:/i.test(u);          // 'N/A' never counts as a match
     let target = 0;
+    if (body._row) {                                    // exact row (from a read), only if the company still matches
+      const i = Number(body._row) - h.row - 1;
+      if (i >= 0 && i < data.length && data[i][coCol] === row['Company']) target = Number(body._row);
+      else return json_({ ok: false, error: 'row moved or company mismatch; nothing changed' });
+    }
     for (let i = 0; i < data.length && !target; i++) {
       const r = data[i];
-      if ((row['Job URL'] && urlCol >= 0 && r[urlCol] === row['Job URL']) ||
+      if ((realUrl(row['Job URL']) && urlCol >= 0 && r[urlCol] === row['Job URL']) ||
           (row['Company'] && r[coCol] === row['Company'] && r[tiCol] === row['Role Title'])) target = h.row + 1 + i;
     }
     if (target) {

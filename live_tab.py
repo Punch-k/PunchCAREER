@@ -16,11 +16,17 @@ import re
 from collections import Counter
 from datetime import date, datetime, timedelta
 
-from flask import Blueprint, request
+from flask import Blueprint, jsonify, request
 
 import sheet
 
 bp = Blueprint("live_tab", __name__)
+MAX_YEARS = 4                       # roles asking more are out of scope (user, 2026-11-30)
+SENIOR = re.compile(r"(senior|sr\.?|staff|principal|director|head of|vp|vice president)", re.I)
+FOREIGN = re.compile(r"germany|india|united-kingdom|ireland|france|netherlands|spain|italy|poland|singapore|japan|china|"
+                     r"australia|mexico|brazil|israel|switzerland|korea|taiwan|philippines|malaysia|bangalore|bengaluru|"
+                     r"hyderabad|london|dublin|paris|munich|garching|berlin|tokyo|shanghai|sydney", re.I)
+NEEDS_OPTIONS = ["Applied", "Interview", "Offer", "Rejected", "Withdrawn", "Skipped"]
 _pin_required = lambda: True
 
 
@@ -94,9 +100,12 @@ def tab_live():
     tracked = set()
     for r in apps:
         tracked |= sheet.seen_key(r)
-    ready = [r for r in short if (r.get("Status") or "") == "Shortlisted" and not (sheet.seen_key(r) & tracked)]
-    blocked = [r for r in short if (r.get("Status") or "").startswith("Skip")]
     num = lambda v: int(re.sub(r"\D", "", str(v)) or 0)
+    ready = [r for r in short if (r.get("Status") or "") == "Shortlisted" and not (sheet.seen_key(r) & tracked)
+             and num(r.get("Years Asked")) <= MAX_YEARS and not SENIOR.search(r.get("Role Title") or "")
+             and not FOREIGN.search(f"{r.get('Location')} {r.get('Job URL')}")]
+    blocked = [r for r in short if (r.get("Status") or "").startswith("Skip")]
+    applying = [r for r in short if (r.get("Status") or "") == "Applying"]
     ready.sort(key=lambda r: (-num(r.get("AI Fit")), -num(r.get("Keyword Match %"))))
     by_resume = Counter(r.get("Resume") or "–" for r in ready)
     needs = [r for r in apps if kind(r.get("Status")) == "needs"]
@@ -110,7 +119,7 @@ def tab_live():
 
     kpi = lambda n, label, cls="": f'<div class="lt-k {cls}"><div class="lt-n">{n}</div><div class="lt-l">{label}</div></div>'
     kpis = "".join([
-        kpi(len(ready), "Sourced, not applied", "hi"), kpi(len(blocked), "Blocked (sponsorship / citizenship)"),
+        kpi(len(ready), "Sourced, not applied", "hi"), kpi(len(blocked), "Skipped: blockers, >4 yrs, non-US"),
         kpi(applied_today, "Applied today"), kpi(applied_week, "Applied this week"), kpi(len(submitted), "Total applied"),
         kpi(len(needs), "Needs you", "warn" if needs else ""), kpi(kinds["interview"] + kinds["offer"], "Interviews & offers"),
         kpi(rate, "Response rate"),
@@ -126,8 +135,17 @@ def tab_live():
         f'<td class="c"><span class="lt-fit">{e(r.get("AI Fit") or r.get("Keyword Match %"))}</span></td>'
         f'<td>{e((r.get("Resume") or "").replace("_Prapanch", ""))}</td><td class="c">{e(r.get("Years Asked") or "–")}</td></tr>'
         for r in ready[:60]) or '<tr><td colspan="7" class="lt-m">Nothing new. Run the sourcing script in Claude - Recruit.</td></tr>'
-    need_html = "".join(f'<div class="lt-li warn"><b>{e(r.get("Company"))}</b> · {e(r.get("Role Title"))}'
-                        f'<div class="lt-m">{e(r.get("Status"))}</div></div>' for r in needs[:15]) or '<p class="lt-m">Nothing waiting on you.</p>'
+    opts = "".join(f"<option>{o}</option>" for o in NEEDS_OPTIONS)
+    need_html = "".join(
+        f'<div class="lt-li warn"><b>{e(r.get("Company"))}</b> · '
+        f'{"<a href=" + chr(34) + e(r.get("Job URL")) + chr(34) + " target=_blank>" if (r.get("Job URL") or "").startswith("http") else ""}'
+        f'{e(r.get("Role Title"))}{"</a>" if (r.get("Job URL") or "").startswith("http") else ""}'
+        f'<div class="lt-row"><span class="lt-m">{e(r.get("Status"))}</span>'
+        f'<select class="lt-sel" onchange="ltSet(this,{int(r.get("_row") or 0)},{e(repr(r.get("Company") or ""))})">'
+        f'<option value="">Change status…</option>{opts}</select></div></div>' for r in needs) or '<p class="lt-m">Nothing waiting on you.</p>'
+    applying_html = "".join(f'<div class="lt-li now"><span class="lt-dot"></span><b>{e(r.get("Company"))}</b> · '
+                            f'<a href="{e(r.get("Job URL"))}" target="_blank">{e(r.get("Role Title"))}</a>'
+                            f'<div class="lt-m">resume: {e(r.get("Resume"))}</div></div>' for r in applying)
     recent_html = "".join(f'<div class="lt-li"><b>{e(r.get("Company"))}</b> · {e(r.get("Role Title"))}'
                           f'<div class="lt-m">{e(r.get("Date Applied"))} · {e(r.get("Applied By"))} · {e(r.get("Status"))}</div></div>'
                           for r in recent)
@@ -143,6 +161,8 @@ def tab_live():
     <div class="lt-scroll"><table class="lt-t"><thead><tr><th>Company</th><th>Role</th><th>Location</th><th>Days</th><th>Fit %</th><th>Resume</th><th>Yrs</th></tr></thead>
     <tbody>{rows}</tbody></table></div></section>
   <div class="lt-side">
+    <section class="lt-box now"><h3>Claude is applying now <span class="lt-pill">{len(applying)}</span></h3>
+      {applying_html or '<p class="lt-m">Idle. In Claude - Recruit, ask Claude to apply; roles appear here while it works.</p>'}</section>
     <section class="lt-box"><h3>Needs you <span class="lt-pill warn">{len(needs)}</span></h3>{need_html}</section>
     <section class="lt-box"><h3>Applications per week</h3><div class="lt-bars">{bars}</div></section>
     <section class="lt-box"><h3>Ready roles by resume</h3>{resumes or '<p class="lt-m">–</p>'}</section>
@@ -150,12 +170,45 @@ def tab_live():
   </div>
 </div>
 <script>
+async function ltSet(sel, row, company) {{
+  if (!sel.value) return;
+  sel.disabled = true;
+  const r = await fetch('/api/sheet/status', {{method:'POST', headers:{{'Content-Type':'application/json'}},
+    body: JSON.stringify({{row: row, company: company, status: sel.value}})}});
+  const d = await r.json();
+  if (d.ok) ltRefresh(true); else {{ sel.disabled = false; sel.value = ''; alert(d.error || 'Not saved'); }}
+}}
 function ltRefresh(fresh) {{
   fetch('/tab/live' + (fresh ? '?fresh=1' : '')).then(r => r.text()).then(h => {{
     if (activeTab === 'live') document.getElementById('content').innerHTML = h; }});
 }}
 clearInterval(window.__lt); window.__lt = setInterval(() => {{ if (activeTab === 'live') ltRefresh(false); else clearInterval(window.__lt); }}, 60000);
 </script>"""
+
+
+@bp.post("/api/sheet/status")
+def api_status():
+    """Needs-you dropdown: change one Job Tracker row's Status (exact row; refused if the company there differs)."""
+    if _pin_required():
+        return jsonify(ok=False, error="not authorised"), 403
+    b = request.get_json(force=True) or {}
+    if b.get("status") not in NEEDS_OPTIONS or not b.get("row"):
+        return jsonify(ok=False, error="bad request"), 400
+    res = sheet.update_exact("Job Tracker", int(b["row"]), b.get("company", ""), {"Status": b["status"]})
+    return jsonify(ok=bool(res.get("ok")), error=res.get("error"))
+
+
+@bp.post("/api/shortlist/add")
+def api_shortlist_add():
+    """Scanner -> Shortlist: jobs you pick by hand join the queue Claude applies from."""
+    if _pin_required():
+        return jsonify(ok=False, error="not authorised"), 403
+    jobs = (request.get_json(force=True) or {}).get("jobs", [])
+    rows = [{"Date Found": date.today().isoformat(), "Company": j.get("company", ""), "Role Title": j.get("title", ""),
+             "Location": j.get("location", ""), "Days Posted": j.get("posted", ""), "Job URL": j.get("url", ""),
+             "Status": "Shortlisted", "Source": "scanner (manual)"} for j in jobs if j.get("url")]
+    res = sheet.append_rows("Shortlist", rows) if rows else {"ok": True, "appended": 0}
+    return jsonify(ok=bool(res.get("ok")), added=res.get("appended", 0), error=res.get("error"))
 
 
 @bp.get("/tab/applications")
@@ -216,6 +269,11 @@ STYLE = """<style>
 .lt-t a{color:var(--text);text-decoration:none}.lt-t a:hover{color:#a5b4fc}
 .lt-fit{background:#312e81;border-radius:6px;padding:2px 7px;font-weight:600}
 .lt-li{padding:8px 0;border-bottom:1px solid #ffffff0d;font-size:.8rem}.lt-li:last-child{border:none}.lt-li.warn b{color:#fbbf24}
+.lt-row{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px}
+.lt-sel{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;font-size:.74rem;padding:3px 6px}
+.lt-li a{color:var(--text);text-decoration:none}.lt-box.now{border-color:#166534}
+.lt-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;animation:ltp 1.2s infinite}
+@keyframes ltp{50%{opacity:.25}}
 .lt-rs{display:flex;justify-content:space-between;font-size:.8rem;padding:5px 0;border-bottom:1px solid #ffffff0d}
 .lt-bars{display:flex;align-items:flex-end;gap:6px;height:120px}
 .lt-bar{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;font-size:.66rem;color:var(--muted)}

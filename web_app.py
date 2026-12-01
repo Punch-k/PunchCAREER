@@ -543,13 +543,10 @@ select{{cursor:pointer}}
   <nav>
     <button class="nav-btn" id="nav-live"       onclick="showTab('live')"><span class="icon">📡</span><span>Live Tracker</span></button>
     <button class="nav-btn" id="nav-applications" onclick="showTab('applications')"><span class="icon">📋</span><span>Applications</span></button>
-    <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
     <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
-    <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
     <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
     <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
     <button class="nav-btn" id="nav-cvmd"       onclick="showTab('cvmd')"><span class="icon">✏️</span><span>My CV</span></button>
-    <button class="nav-btn" id="nav-reports"    onclick="showTab('reports')"><span class="icon">📁</span><span>Reports</span></button>
   </nav>
   <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
 </aside>
@@ -571,7 +568,7 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['live','applications','dashboard','scanner','pipeline','settings','resume','cvmd','reports'];
+const TABS = ['live','applications','scanner','settings','resume','cvmd'];
 let activeTab = '';
 
 function showTab(tab) {{
@@ -1629,8 +1626,8 @@ def tab_scanner():
             ⚡ Evaluate all
           </button>
           <button class="btn btn-sm" style="background:#166534;color:#86efac;border:none"
-            onclick="addAllToPipeline()" id="scan-add-all" style="display:none">
-            + Add all to Pipeline
+            onclick="addAllToShortlist()" id="scan-add-all" style="display:none">
+            + Add all to Shortlist
           </button>
         </div>
       </div>
@@ -1689,6 +1686,7 @@ def tab_scanner():
         }} else if (d.type === 'found') {{
           _scanJobs.push(d);
           _renderJob(d);
+          _saveScan();
           document.getElementById('scan-results-card').style.display = 'block';
           document.getElementById('scan-found-count').textContent = _scanJobs.length + ' found';
           if (_scanJobs.length > 1) {{
@@ -1737,8 +1735,8 @@ def tab_scanner():
         + '</div></div>'
         + '<div style="display:flex;gap:6px;flex-shrink:0;align-items:center">'
         + '<a href="' + d.url + '" target="_blank" class="btn btn-sm btn-ghost" style="text-decoration:none">View</a>'
-        + '<button class="btn btn-sm" style="background:var(--accent);color:#fff;border:none" '
-        + 'onclick="evaluateJob(decodeURIComponent(\\'' + safeUrl + '\\'))">⚡ Evaluate</button>'
+        + '<button class="btn btn-sm" style="background:#166534;color:#dcfce7;border:none" '
+        + 'onclick="addToShortlist(decodeURIComponent(\\'' + safeUrl + '\\'), this)">+ Shortlist</button>'
         + '</div></div>'
       );
     }}
@@ -1754,6 +1752,35 @@ def tab_scanner():
       if (!_scanJobs.length) return;
       // Navigate to evaluate tab with first job; user can queue the rest
       evaluateJob(_scanJobs[0].url);
+    }}
+
+    function _saveScan() {{
+      try {{ localStorage.setItem('pc_scan', JSON.stringify({{at: new Date().toLocaleString(), jobs: _scanJobs}})); }} catch (e) {{}}
+    }}
+    (function restoreScan() {{                       // results stay when you come back to this tab
+      try {{
+        const saved = JSON.parse(localStorage.getItem('pc_scan') || 'null');
+        if (!saved || !saved.jobs.length) return;
+        _scanJobs = saved.jobs; _scanJobs.forEach(_renderJob);
+        document.getElementById('scan-results-card').style.display = 'block';
+        document.getElementById('scan-found-count').textContent = _scanJobs.length + ' found';
+        document.getElementById('scan-add-all').style.display = 'inline-block';
+        document.getElementById('scan-status-line').textContent = 'Last scan: ' + saved.at + ' (kept until you scan again)';
+      }} catch (e) {{}}
+    }})();
+    async function _shortlist(jobs) {{
+      const r = await fetch('/api/shortlist/add', {{method:'POST', headers:{{'Content-Type':'application/json'}},
+        body: JSON.stringify({{jobs: jobs.map(j => ({{url:j.url, company:j.company||'', title:j.title||'', location:j.location||'', posted:j.posted||''}}))}})}});
+      return r.json();
+    }}
+    async function addToShortlist(url, btn) {{
+      btn.disabled = true; btn.textContent = '…';
+      const d = await _shortlist(_scanJobs.filter(j => j.url === url));
+      btn.textContent = d.ok ? (d.added ? '✓ Shortlisted' : '✓ Already there') : '✗ ' + (d.error || 'failed');
+    }}
+    async function addAllToShortlist() {{
+      const d = await _shortlist(_scanJobs);
+      document.getElementById('scan-status-line').textContent = d.ok ? d.added + ' new roles added to Shortlist (Claude applies from there).' : 'Failed: ' + d.error;
     }}
 
     async function addJobToPipeline(url) {{
