@@ -261,7 +261,7 @@ def detect(url: str, look_inside: bool = True) -> tuple[str, str] | None:
 def guess(company: str) -> tuple[str, str] | None:
     """Try the company name as a board slug on Greenhouse, Lever and Ashby (their public feeds answer 404 when wrong)."""
     base = re.sub(r"[^a-z0-9 ]", "", company.lower()).strip()
-    for slug in dict.fromkeys([base.replace(" ", ""), base.replace(" ", "-"), base.split(" ")[0]]):
+    for slug in dict.fromkeys([base.replace(" ", ""), base.replace(" ", "-")]):   # full name only: first-word guesses matched other companies
         for ats, url in (("greenhouse", f"https://boards-api.greenhouse.io/v1/boards/{slug}/jobs"),
                          ("lever", f"https://api.lever.co/v0/postings/{slug}?mode=json&limit=1"),
                          ("ashby", f"https://api.ashbyhq.com/posting-api/job-board/{slug}")):

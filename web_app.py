@@ -98,6 +98,9 @@ def pin_required():
         return True        # fail closed: a hosted app without APP_PIN would expose your CV and API keys
     return bool(APP_PIN) and session.get("authed") != _PIN_TOKEN
 
+import live_tab  # noqa: E402  Live Tracker + Applications tabs (Google Sheet)
+live_tab.register(app, pin_required)
+
 def gate():
     if pin_required():
         return redirect("/pin")
@@ -538,10 +541,11 @@ select{{cursor:pointer}}
     <span class="logo-text">PunchCAREER</span>
   </div>
   <nav>
+    <button class="nav-btn" id="nav-live"       onclick="showTab('live')"><span class="icon">📡</span><span>Live Tracker</span></button>
+    <button class="nav-btn" id="nav-applications" onclick="showTab('applications')"><span class="icon">📋</span><span>Applications</span></button>
     <button class="nav-btn" id="nav-dashboard"  onclick="showTab('dashboard')"><span class="icon">🏠</span><span>Dashboard</span></button>
     <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
     <button class="nav-btn" id="nav-pipeline"   onclick="showTab('pipeline')"><span class="icon">📥</span><span>Pipeline</span></button>
-    <button class="nav-btn" id="nav-tracker"    onclick="showTab('tracker')"><span class="icon">📊</span><span>Tracker</span></button>
     <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
     <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
     <button class="nav-btn" id="nav-cvmd"       onclick="showTab('cvmd')"><span class="icon">✏️</span><span>My CV</span></button>
@@ -567,14 +571,14 @@ select{{cursor:pointer}}
 
 <script>
 const HOSTED = {'true' if HOSTED else 'false'};
-const TABS = ['dashboard','scanner','pipeline','tracker','settings','resume','cvmd','reports'];
+const TABS = ['live','applications','dashboard','scanner','pipeline','settings','resume','cvmd','reports'];
 let activeTab = '';
 
 function showTab(tab) {{
   activeTab = tab;
-  TABS.forEach(t => document.getElementById('nav-'+t).classList.toggle('active', t===tab));
+  TABS.forEach(t => document.getElementById('nav-'+t)?.classList.toggle('active', t===tab));
   const titles = {{
-    dashboard:'Dashboard', evaluate:'Evaluate Job Description',
+    live:'Live Tracker', applications:'Applications (Google Sheet)', dashboard:'Dashboard', evaluate:'Evaluate Job Description',
     resume:'Resume Builder', tracker:'Application Tracker',
     reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Portal Scanner',
     settings:'AI Provider Settings', cvmd:'My CV'
@@ -834,7 +838,7 @@ function filterTracker() {{
 }}
 
 // ── Boot ──────────────────────────────────────────────────────────────────────
-showTab('dashboard');
+showTab('live');
 </script>
 </body></html>"""
 
@@ -977,7 +981,7 @@ def tab_dashboard():
     <div class="input-card" style="margin-bottom:16px">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <h3 style="margin:0">Recent Applications</h3>
-        <button class="btn btn-ghost btn-sm" onclick="showTab('tracker')">View all →</button>
+        <button class="btn btn-ghost btn-sm" onclick="showTab('applications')">View all →</button>
       </div>
       {applied_items}
     </div>"""
@@ -1044,7 +1048,7 @@ def tab_dashboard():
     <div class="input-card">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
         <h3 style="margin:0">All Recent</h3>
-        <button class="btn btn-ghost btn-sm" onclick="showTab('tracker')">View all →</button>
+        <button class="btn btn-ghost btn-sm" onclick="showTab('applications')">View all →</button>
       </div>
       <div class="tbl-wrap"><table>
         <thead><tr><th>#</th><th>Company</th><th>Role</th><th>Status</th><th>Score</th></tr></thead>
@@ -1054,7 +1058,7 @@ def tab_dashboard():
 
     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">
       <button class="btn btn-primary" onclick="showTab('evaluate')">⚡ Evaluate a JD</button>
-      <button class="btn btn-ghost" onclick="showTab('tracker')">📊 Full Tracker</button>
+      <button class="btn btn-ghost" onclick="showTab('applications')">📊 Full Tracker</button>
       <button class="btn btn-ghost" onclick="showTab('pipeline')">📥 Pipeline Inbox</button>
     </div>
     {_setup_status_card()}"""
