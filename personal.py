@@ -8,7 +8,7 @@ Nothing personal is committed to this repo. These files stay on your machine (th
     modes/_profile.md     your career profile for the AI modes
     config/personal.yml   contact line and work-authorization line for generated resumes
 
-On Render, add the same files under Environment > Secret Files. Render mounts them read-only at
+On Render, add the same files under Environment > Secret Files (name _profile.md as profile.md). Render mounts them read-only at
 /etc/secrets/<file name>, and personal_path() finds them there when the local copy is missing.
 """
 
@@ -26,9 +26,11 @@ def personal_path(rel: str) -> Path:
     local = BASE / rel
     if local.exists():
         return local
-    secret = SECRETS_DIR / Path(rel).name
-    if secret.exists():
-        return secret
+    name = Path(rel).name
+    for candidate in (name, name.lstrip("_")):     # Render file names can't start with "_" (modes/_profile.md -> profile.md)
+        secret = SECRETS_DIR / candidate
+        if secret.exists():
+            return secret
     return local
 
 
