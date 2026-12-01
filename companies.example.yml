@@ -1,7 +1,13 @@
 # Copy to companies.yml (gitignored). One entry per employer: its careers page is enough.
-# The scanner finds the job system behind it (Workday, Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee),
+# The scanner finds the job system behind it (Workday, Oracle Cloud, iCIMS, SuccessFactors, UKG, Paylocity, Jobvite,
+# Eightfold, Amazon, Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee). For big employers whose careers page is
+# built by scripts, paste the job-board link itself (e.g. walmart.wd5.myworkdayjobs.com/WalmartExternal).
 # or tries the company name on Greenhouse/Lever/Ashby when the page hides it.
 # Title filters come from portals.yml (title_filter.positive / negative).
+# respect_robots: true (default) skips any job feed a site's robots.txt asks automated readers to avoid.
+# Set it to false to read those feeds too (e.g. some Oracle Cloud sites). Sites that refuse access are always skipped.
+respect_robots: true
+
 companies:
   - name: NVIDIA
     careers_url: https://nvidia.wd5.myworkdayjobs.com/NVIDIAExternalCareerSite

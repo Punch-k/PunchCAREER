@@ -2,8 +2,9 @@
 job_sources.py — scan company career sites and job boards, one row per real job
 =================================================================================
 Reads the public JSON feeds that career pages themselves load (no login, no browser, no proxies):
-Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee and Workday. Give it a company's careers URL; if that page
-is the company's own site, it looks inside the page for the job system it embeds.
+Workday, Greenhouse, Lever, Ashby, SmartRecruiters, Recruitee, and (in career_readers.py) Oracle Cloud, iCIMS,
+SuccessFactors, UKG, Paylocity, Jobvite, Eightfold and Amazon. Give it a company's careers URL; if that page is the
+company's own site, it looks inside the page for the job system it embeds. Jobs are kept for the US and Canada.
 
 Every job gets a stable id (`greenhouse:6849563`, `workday:acme:R-1234`), so the same posting reached through
 two routes (the company site and the board, or two config entries) collapses into one row. The kept link is
@@ -14,7 +15,7 @@ Polite by design: checks robots.txt before every host, waits between Workday pag
 skips any site that blocks it instead of working around the block.
 
     python job_sources.py                       # companies.yml + portals.yml, last 7 days, US
-    python job_sources.py --days 2 --all-locations
+    python job_sources.py --days 2 --all-locations        # any country
 """
 
 from __future__ import annotations
@@ -61,7 +62,12 @@ class Job:
 
 # ── politeness ─────────────────────────────────────────────────────────────────
 
+RESPECT_ROBOTS = True    # set respect_robots: false in companies.yml to read feeds a site's robots.txt asks robots to skip
+
+
 def allowed(url: str) -> bool:
+    if not RESPECT_ROBOTS:
+        return True
     """robots.txt check per host. A host whose robots.txt can't be read is treated as allowed only if it 404s."""
     u = urlparse(url); host = f"{u.scheme}://{u.netloc}"
     if host not in _robots:
@@ -236,8 +242,10 @@ def detect(url: str, look_inside: bool = True) -> tuple[str, str] | None:
         m = re.search(pat, url)
         if m and m.group(1).lower() not in _SKIP_SLUGS:
             return ats, m.group(1)
-    if not look_inside:
-        return None
+    from career_readers import detect_extra
+    hit = detect_extra(url, None)
+    if hit or not look_inside:
+        return hit
     try:
         page = _get(url, headers={"Accept": "text/html"}).text
     except (requests.RequestException, PermissionError):
@@ -247,7 +255,7 @@ def detect(url: str, look_inside: bool = True) -> tuple[str, str] | None:
         for m in re.finditer(pat, page):
             if m.group(1).lower() not in _SKIP_SLUGS:
                 return ats, m.group(1)
-    return None
+    return detect_extra(url, page)
 
 
 def guess(company: str) -> tuple[str, str] | None:
@@ -283,12 +291,15 @@ WD_US = re.compile(r"^(US|USA)\b|\bUS,|\b(US|USA)\s*-|\bremote\b.*\b(US|USA)\b",
 MULTI = re.compile(r"^\d+\s+locations?$", re.I)
 
 
+CA_RE = re.compile(r"\bcanada\b|,\s?(ON|QC|BC|AB|MB|SK|NS|NB|NL|PE|YT|NT|NU)\b|\b(Ontario|Quebec|British Columbia|Alberta|Manitoba|Saskatchewan|Nova Scotia|New Brunswick|Toronto|Montreal|Vancouver|Calgary|Ottawa|Edmonton|Winnipeg|Mississauga)\b|^CA[,-]|remote.*\bcanada\b", re.I)
+
+
 def keep(job: Job, positive: list[str], negative: list[str], days: int, us_only: bool) -> bool:
     if negative and _word_match(job.title, negative):
         return False
     if positive and not _word_match(job.title, positive):
         return False
-    if us_only and job.location and not (US_RE.search(job.location) or WD_US.search(job.location) or MULTI.match(job.location.strip())):
+    if us_only and job.location and not (US_RE.search(job.location) or CA_RE.search(job.location) or WD_US.search(job.location) or MULTI.match(job.location.strip())):
         return False
     if days and job.posted and job.posted < (date.today() - timedelta(days=days)).isoformat():
         return False
@@ -334,6 +345,18 @@ def dedupe(jobs: list[Job]) -> list[Job]:
 
 # ── config and run ─────────────────────────────────────────────────────────────
 
+def read(ats: str, company: str, ref: str, terms: list[str]) -> list[Job]:
+    """Run the reader for one job system. Large sites are searched with the title keywords."""
+    from career_readers import READERS, SEARCHABLE
+    if ats == "workday":
+        return fetch_workday(company, ref, search_terms=terms)
+    if ats in FETCH:
+        return FETCH[ats](company, ref)
+    if ats in SEARCHABLE:
+        return READERS[ats](company, ref, search_terms=terms)
+    return READERS[ats](company, ref)
+
+
 def load_targets() -> tuple[list[dict], list[str], list[str]]:
     """companies.yml (name + careers_url) plus the Greenhouse/Ashby/Lever entries in portals.yml."""
     import yaml
@@ -343,6 +366,9 @@ def load_targets() -> tuple[list[dict], list[str], list[str]]:
         if not p.exists():
             continue
         cfg = yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+        if "respect_robots" in cfg:
+            global RESPECT_ROBOTS
+            RESPECT_ROBOTS = bool(cfg["respect_robots"])
         flt = cfg.get("title_filter") or {}
         pos += flt.get("positive", []); neg += flt.get("negative", [])
         for c in cfg.get("companies", []) + cfg.get("tracked_companies", []):
@@ -364,7 +390,7 @@ def scan(days: int = 7, us_only: bool = True, progress=print) -> tuple[list[Job]
             report.append({"company": t["name"], "status": "no supported job feed found (may need its own page reader)", "url": t["url"]}); continue
         ats, ref = hit
         try:
-            jobs = fetch_workday(t["name"], ref, search_terms=pos) if ats == "workday" else FETCH[ats](t["name"], ref)
+            jobs = read(ats, t["name"], ref, pos)
         except PermissionError as e:
             report.append({"company": t["name"], "status": f"skipped: {e}", "url": t["url"]}); continue
         except requests.RequestException as e:
@@ -374,6 +400,48 @@ def scan(days: int = 7, us_only: bool = True, progress=print) -> tuple[list[Job]
         progress(f"  {t['name']:<28} {ats:<15} {len(jobs):>4} open  {len(kept):>3} match")
         found += kept
     return dedupe(found), report
+
+
+def scan_all(portals_path=None, posted_within_hours: int = 24):
+    """Events for the web app: start, progress, done/skipped, found (after de-duplication), summary."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    targets, pos, neg = load_targets()
+    uniq, seen = [], set()
+    for t in targets:
+        k = t["name"].lower()                      # a company listed in both files is scanned once
+        if k not in seen:
+            seen.add(k); uniq.append(t)
+    days = 0 if not posted_within_hours else max(1, round(posted_within_hours / 24))
+    yield {"type": "start", "total": len(uniq), "hours_filter": (f"last {posted_within_hours}h" if posted_within_hours else "all open") + ", US and Canada"}
+
+    def one(t):
+        hit = (t["ats"], t["slug"] or t["url"]) if t.get("ats") else (detect(t["url"]) or guess(t["name"]))
+        if not hit:
+            return [], "skipped: job system not recognised"
+        ats, ref = hit
+        try:
+            jobs = read(ats, t["name"], ref, pos)
+        except PermissionError:
+            return [], f"skipped: {ats} site asks automated readers not to read it"
+        except Exception as e:
+            return [], f"skipped: {ats} {e.__class__.__name__}"
+        kept = [j for j in jobs if keep(j, pos, neg, days, True)]
+        return kept, f"{ats}: {len(jobs)} open, {len(kept)} match"
+
+    found = []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        futs = {pool.submit(one, t): t for t in uniq}
+        for t in uniq:
+            yield {"type": "progress", "company": t["name"], "method": "auto"}
+        for f in as_completed(futs):
+            t = futs[f]; rows, msg = f.result(); found += rows
+            yield ({"type": "skipped", "company": t["name"], "reason": msg[9:]} if msg.startswith("skipped")
+                   else {"type": "done", "company": t["name"], "found": len(rows), "msg": msg})
+    merged = dedupe(found)
+    for j in merged:
+        yield {"type": "found", "company": j.company, "title": j.title, "url": j.url, "location": j.location, "source": j.ats, "posted": j.posted}
+    save(merged)
+    yield {"type": "summary", "total_found": len(merged), "companies_scanned": len(uniq)}
 
 
 def save(jobs: list[Job]) -> tuple[Path, int]:

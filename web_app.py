@@ -184,16 +184,14 @@ def tracker_stats():
     }
 
 def portal_count():
-    """Return number of portals configured."""
-    p = BASE / "portals.yml"
-    if not p.exists():
-        return "45+"
+    """Number of companies the scanner covers (companies.yml + portals.yml, each counted once)."""
     try:
-        text = p.read_text(encoding="utf-8")
-        count = len(re.findall(r"^\s{4}\w", text, re.M))
-        return str(count) if count > 0 else "45+"
+        from job_sources import load_targets
+        targets, _, _ = load_targets()
+        n = len({t["name"].lower() for t in targets})
+        return str(n) if n else "0"
     except Exception:
-        return "45+"
+        return "0"
 
 def scan_last_run_count():
     """Return (count, date_str) of unique jobs from the last scan run, or (None, None)."""
@@ -1594,7 +1592,7 @@ def tab_scanner():
         <div>
           <h3 style="margin:0 0 4px">Job Scanner</h3>
           <p style="font-size:.82rem;color:var(--muted);margin:0">
-            Searches <strong>{count} companies</strong> via Greenhouse · Ashby · Lever APIs
+            Scans <strong>{count} companies</strong> across the US and Canada: Workday, Oracle, iCIMS, SuccessFactors, UKG, Greenhouse, Lever, Ashby and more · one row per job
           </p>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
@@ -2198,7 +2196,7 @@ def stream_scan():
         # Send a keepalive comment immediately so the client knows the connection is live
         yield ": connected\n\n"
         try:
-            from py_scanner import scan_all
+            from job_sources import scan_all
             for event in scan_all(portals_path, posted_within_hours=posted_within_hours):
                 yield _sse(event)
         except Exception as exc:
