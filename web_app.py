@@ -334,13 +334,13 @@ PIN_HTML = """<!DOCTYPE html><html><head><meta charset="UTF-8">
 <title>PunchCAREER · Login</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:system-ui,sans-serif;background:#0f172a;display:flex;align-items:center;justify-content:center;min-height:100vh}
-.box{background:#1e293b;border-radius:16px;padding:48px 44px;text-align:center;max-width:360px;width:90%;border:1px solid #334155}
-h1{color:#f1f5f9;font-size:1.6rem;margin-bottom:8px}p{color:#94a3b8;margin-bottom:28px}
-input{width:100%;padding:14px;font-size:1.4rem;text-align:center;letter-spacing:8px;background:#0f172a;border:1px solid #475569;border-radius:8px;color:#f1f5f9;outline:none;font-family:monospace}
+body{font-family:system-ui,sans-serif;background:#f8fafc;display:flex;align-items:center;justify-content:center;min-height:100vh}
+.box{background:#f8fafc;border-radius:16px;padding:48px 44px;text-align:center;max-width:360px;width:90%;border:1px solid #e2e8f0}
+h1{color:#0f172a;font-size:1.6rem;margin-bottom:8px}p{color:#64748b;margin-bottom:28px}
+input{width:100%;padding:14px;font-size:1.4rem;text-align:center;letter-spacing:8px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;color:#0f172a;outline:none;font-family:monospace}
 input:focus{border-color:#6366f1}
 button{margin-top:16px;width:100%;padding:14px;font-size:1rem;font-weight:600;background:#6366f1;color:white;border:none;border-radius:8px;cursor:pointer}
-button:hover{background:#4f46e5}.err{color:#f87171;margin-top:12px;font-size:.9rem}
+button:hover{background:#4f46e5}.err{color:#b91c1c;margin-top:12px;font-size:.9rem}
 </style></head><body><div class="box">
 <h1>PunchCAREER</h1><p>Enter your access PIN</p>
 <form method="post">
@@ -376,158 +376,115 @@ def _shell():
     _ai_cfg = load_settings()
     if not has_valid_config(_ai_cfg):
         api_warn = (
-            '<div style="background:#422006;border:1px solid #92400e;border-radius:8px;'
-            'padding:10px 16px;font-size:.82rem;color:#fcd34d;margin-bottom:16px">'
+            '<div style="background:#fef3c7;border:1px solid #fef3c7;border-radius:8px;'
+            'padding:10px 16px;font-size:.82rem;color:#b45309;margin-bottom:16px">'
             '<strong>No AI configured:</strong> Go to <a href="#" onclick="showTab(\'settings\')" '
-            'style="color:#fcd34d;text-decoration:underline">AI Settings</a> — Groq is free and takes 1 minute to set up.</div>'
+            'style="color:#b45309;text-decoration:underline">AI Settings</a> — Groq is free and takes 1 minute to set up.</div>'
         )
     return f"""<!DOCTYPE html><html lang="en"><head>
 <meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PunchCAREER · Punch Kokkalemada</title>
+<title>PunchCAREER</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 *{{box-sizing:border-box;margin:0;padding:0}}
-:root{{--bg:#0f172a;--surface:#1e293b;--border:#334155;--text:#f1f5f9;--muted:#94a3b8;--accent:#6366f1;--green:#22c55e;--red:#ef4444;--yellow:#eab308}}
-body{{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden}}
+:root{{--bg:#f6f7f9;--surface:#ffffff;--border:#e5e7eb;--text:#0f172a;--muted:#64748b;--accent:#4f46e5;--green:#16a34a;--red:#dc2626;--yellow:#d97706}}
+body{{font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--bg);color:var(--text);display:flex;height:100vh;overflow:hidden;font-size:14px;-webkit-font-smoothing:antialiased}}
+a{{color:var(--accent)}}
 
 /* Sidebar */
-.sidebar{{width:220px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}}
-.logo{{padding:18px 16px 14px;font-weight:700;font-size:.95rem;color:var(--text);border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px}}
-.logo-icon{{font-size:1.3rem}}
-nav{{flex:1;padding:12px 8px;overflow-y:auto}}
-.nav-btn{{display:flex;align-items:center;gap:10px;width:100%;padding:9px 12px;border:none;background:none;color:var(--muted);font-size:.88rem;border-radius:8px;cursor:pointer;text-align:left;transition:all .15s;font-family:inherit}}
-.nav-btn:hover{{background:#ffffff10;color:var(--text)}}
-.nav-btn.active{{background:var(--accent);color:white}}
-.nav-btn .icon{{font-size:1rem;width:18px;text-align:center}}
-.sidebar-footer{{padding:12px 16px;border-top:1px solid var(--border);font-size:.75rem;color:var(--muted);line-height:1.5}}
+.sidebar{{width:224px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}}
+.logo{{height:56px;padding:0 18px;font-weight:700;font-size:.98rem;letter-spacing:-.01em;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border)}}
+.logo-mark{{width:28px;height:28px;border-radius:8px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:.85rem;font-weight:700}}
+nav{{flex:1;padding:12px 10px;overflow-y:auto;display:flex;flex-direction:column;gap:2px}}
+.nav-btn{{display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:none;background:none;color:#475569;font-size:.86rem;font-weight:500;border-radius:8px;cursor:pointer;text-align:left;transition:background .12s,color .12s;font-family:inherit}}
+.nav-btn:hover{{background:#f1f5f9;color:var(--text)}}
+.nav-btn.active{{background:#eef2ff;color:var(--accent)}}
+.nav-btn .icon{{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}}
 
 /* Main */
-.main{{flex:1;display:flex;flex-direction:column;overflow:hidden}}
-.topbar{{padding:14px 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface);gap:12px}}
-.topbar h2{{font-size:1rem;font-weight:600}}
-.topbar-badges{{display:flex;gap:8px;align-items:center}}
-.badge{{padding:3px 9px;border-radius:20px;font-size:.72rem;font-weight:600}}
-.badge-green{{background:#14532d;color:var(--green)}}
-.badge-cloud{{background:#1e3a5f;color:#60a5fa}}
+.main{{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}}
+.topbar{{height:56px;padding:0 24px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface);gap:12px;flex:none}}
+.topbar-left{{display:flex;align-items:baseline;gap:16px;min-width:0}}
+.topbar h2{{font-size:1.05rem;font-weight:650;letter-spacing:-.01em;white-space:nowrap}}
+#page-meta{{display:flex;align-items:center;white-space:nowrap}}
+.topbar-right{{display:flex;align-items:center;gap:8px}}
 .content{{flex:1;overflow-y:auto;padding:24px}}
 
 /* Cards */
-.cards{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-bottom:24px}}
-.card{{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px;border-top:3px solid var(--accent)}}
-.card .num{{font-size:1.8rem;font-weight:700;color:var(--text)}}
-.card .label{{font-size:.78rem;color:var(--muted);margin-top:4px}}
-.card.card-green{{border-top-color:var(--green)}}
-.card.card-yellow{{border-top-color:var(--yellow)}}
-.card.card-red{{border-top-color:var(--red)}}
+.cards{{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px;margin-bottom:20px}}
+.card{{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:16px}}
+.card .num{{font-size:1.6rem;font-weight:650;color:var(--text)}}
+.card .label{{font-size:.76rem;color:var(--muted);margin-top:4px}}
 
 /* Tables */
 .tbl-wrap{{overflow-x:auto}}
 table{{width:100%;border-collapse:collapse;font-size:.83rem}}
 th{{text-align:left;padding:9px 12px;color:var(--muted);border-bottom:1px solid var(--border);font-weight:500;white-space:nowrap}}
-td{{padding:9px 12px;border-bottom:1px solid rgba(51,65,85,.5);vertical-align:middle}}
-tr:hover td{{background:#ffffff05}}
+td{{padding:9px 12px;border-bottom:1px solid #f1f5f9;vertical-align:middle}}
+tr:hover td{{background:#f8fafc}}
 
 /* Status pills */
 .pill{{display:inline-block;padding:2px 8px;border-radius:20px;font-size:.72rem;font-weight:600;white-space:nowrap}}
-.pill-eval{{background:#1e3a5f;color:#60a5fa}}
-.pill-applied{{background:#14532d;color:#4ade80}}
-.pill-interview{{background:#2d1b69;color:#a78bfa}}
-.pill-offer{{background:#064e3b;color:#6ee7b7}}
-.pill-rejected{{background:#3f1212;color:#f87171}}
-.pill-skip{{background:#2d1b00;color:#fbbf24}}
-.pill-default{{background:#1e293b;color:var(--muted)}}
+.pill-eval{{background:#eff6ff;color:#1d4ed8}}.pill-applied{{background:#dcfce7;color:#15803d}}
+.pill-interview{{background:#f3e8ff;color:#6d28d9}}.pill-offer{{background:#d1fae5;color:#047857}}
+.pill-rejected{{background:#fee2e2;color:#b91c1c}}.pill-skip{{background:#fef3c7;color:#b45309}}.pill-default{{background:#f1f5f9;color:var(--muted)}}
+.score-high{{color:var(--green);font-weight:600}}.score-mid{{color:var(--yellow);font-weight:600}}.score-low{{color:var(--red);font-weight:600}}
 
-/* Score colors */
-.score-high{{color:var(--green);font-weight:600}}
-.score-mid{{color:var(--yellow);font-weight:600}}
-.score-low{{color:var(--red);font-weight:600}}
-
-/* Input areas */
-.input-card{{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px;margin-bottom:16px}}
-.input-card label{{display:block;font-size:.82rem;color:var(--muted);margin-bottom:7px;font-weight:500}}
-.input-card h3{{font-size:.9rem;font-weight:600;margin-bottom:14px}}
-input[type=text],input[type=url],textarea,select{{width:100%;padding:10px 13px;background:#0f172a;border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.88rem;font-family:inherit;outline:none;transition:border-color .2s;resize:vertical}}
-input:focus,textarea:focus,select:focus{{border-color:var(--accent)}}
+/* Inputs */
+.input-card{{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:20px;margin-bottom:16px}}
+.input-card label{{display:block;font-size:.8rem;color:var(--muted);margin-bottom:6px;font-weight:500}}
+.input-card h3{{font-size:.92rem;font-weight:600;margin-bottom:12px}}
+input[type=text],input[type=url],input[type=password],textarea,select{{width:100%;padding:9px 12px;background:var(--surface);border:1px solid var(--border);border-radius:8px;color:var(--text);font-size:.86rem;font-family:inherit;outline:none;transition:border-color .15s,box-shadow .15s;resize:vertical}}
+input:focus,textarea:focus,select:focus{{border-color:var(--accent);box-shadow:0 0 0 3px #4f46e51f}}
 select{{cursor:pointer}}
 
 /* Buttons */
-.btn{{padding:9px 18px;border:none;border-radius:8px;font-size:.88rem;font-weight:600;cursor:pointer;transition:all .15s;font-family:inherit;display:inline-flex;align-items:center;gap:6px}}
-.btn-primary{{background:var(--accent);color:white}}
-.btn-primary:hover{{background:#4f46e5}}
-.btn-primary:disabled{{background:#334155;color:var(--muted);cursor:not-allowed}}
+.btn{{padding:8px 16px;border:1px solid transparent;border-radius:8px;font-size:.84rem;font-weight:600;cursor:pointer;transition:all .12s;font-family:inherit;display:inline-flex;align-items:center;gap:6px}}
+.btn-primary{{background:var(--accent);color:#fff}}.btn-primary:hover{{background:#4338ca}}
+.btn-primary:disabled{{background:#e2e8f0;color:var(--muted);cursor:not-allowed}}
 .btn-sm{{padding:5px 10px;font-size:.78rem}}
-.btn-red{{background:#7f1d1d;color:#fca5a5}}
-.btn-red:hover{{background:#991b1b}}
-.btn-ghost{{background:transparent;border:1px solid var(--border);color:var(--muted)}}
-.btn-ghost:hover{{background:#ffffff10;color:var(--text)}}
+.btn-red{{background:#fee2e2;color:#b91c1c}}.btn-red:hover{{background:#fecaca}}
+.btn-ghost{{background:var(--surface);border:1px solid var(--border);color:#334155}}.btn-ghost:hover{{background:#f8fafc}}
 
-/* Tabs within page */
-.tabs{{display:flex;gap:6px;margin-bottom:16px}}
-.tab{{padding:7px 14px;border:1px solid var(--border);border-radius:8px;background:none;color:var(--muted);cursor:pointer;font-size:.83rem;font-family:inherit;transition:all .15s}}
-.tab.active{{background:var(--accent);color:white;border-color:var(--accent)}}
+/* In-page tabs */
+.tabs{{display:inline-flex;gap:2px;margin-bottom:16px;background:#f1f5f9;border-radius:10px;padding:3px}}
+.tab{{padding:6px 12px;border:none;border-radius:8px;background:none;color:var(--muted);cursor:pointer;font-size:.82rem;font-family:inherit;font-weight:500}}
+.tab.active{{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(15,23,42,.08)}}
 
-/* Stream output */
-.stream-box{{background:#020817;border:1px solid var(--border);border-radius:8px;padding:16px;font-family:'Cascadia Code','Fira Code',monospace;font-size:.78rem;white-space:pre-wrap;max-height:480px;overflow-y:auto;color:#e2e8f0;line-height:1.7}}
-
-/* Progress steps */
+/* Stream / report output */
+.stream-box{{background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:14px;font-family:"Cascadia Code","Fira Code",monospace;font-size:.78rem;white-space:pre-wrap;max-height:480px;overflow-y:auto;color:#334155;line-height:1.7}}
 .steps{{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}}
-.step-item{{display:flex;align-items:center;gap:5px;font-size:.78rem;padding:4px 10px;border-radius:20px;background:var(--surface);border:1px solid var(--border);color:var(--muted)}}
-.step-item.done{{background:#14532d22;border-color:var(--green);color:var(--green)}}
-.step-item.active{{background:#1e3a5f;border-color:#60a5fa;color:#60a5fa}}
-
-/* Download row */
+.step-item{{display:flex;align-items:center;gap:5px;font-size:.76rem;padding:4px 10px;border-radius:20px;background:var(--surface);border:1px solid var(--border);color:var(--muted)}}
+.step-item.done{{background:#f0fdf4;border-color:#bbf7d0;color:#15803d}}.step-item.active{{background:#eef2ff;border-color:#c7d2fe;color:var(--accent)}}
 .dl-row{{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}}
-.dl-btn{{padding:11px 18px;border-radius:8px;font-weight:700;font-size:.88rem;text-decoration:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:none;font-family:inherit}}
-.dl-pdf{{background:var(--red);color:white}}
-.dl-docx{{background:#1d4ed8;color:white}}
-
-/* Report pane */
-.report-body{{background:#020817;border:1px solid var(--border);border-radius:8px;padding:22px;font-size:.84rem;line-height:1.85;overflow-y:auto}}
-.report-body h1,.report-body h2,.report-body h3{{color:#a5b4fc;margin:18px 0 8px}}
-.report-body h1{{font-size:1.1rem;border-bottom:1px solid var(--border);padding-bottom:6px}}
-.report-body h2{{font-size:.98rem}}
-.report-body h3{{font-size:.9rem}}
+.dl-btn{{padding:10px 16px;border-radius:8px;font-weight:600;font-size:.86rem;text-decoration:none;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border:none;font-family:inherit}}
+.dl-pdf{{background:var(--red);color:#fff}}.dl-docx{{background:#1d4ed8;color:#fff}}
+.report-body{{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:20px;font-size:.84rem;line-height:1.8;overflow-y:auto}}
+.report-body h1,.report-body h2,.report-body h3{{color:var(--text);margin:16px 0 8px}}
+.report-body h1{{font-size:1.1rem;border-bottom:1px solid var(--border);padding-bottom:6px}}.report-body h2{{font-size:.98rem}}.report-body h3{{font-size:.9rem}}
 .report-body table{{margin:10px 0;border-collapse:collapse;width:100%}}
-.report-body td,.report-body th{{border:1px solid var(--border);padding:6px 10px;font-size:.8rem}}
-.report-body th{{background:var(--surface);color:var(--muted)}}
+.report-body td,.report-body th{{border:1px solid var(--border);padding:6px 10px;font-size:.8rem}}.report-body th{{background:#f8fafc;color:var(--muted)}}
 .report-body hr{{border:none;border-top:1px solid var(--border);margin:14px 0}}
-.report-body ul{{padding-left:20px;margin:8px 0}}
-.report-body li{{margin:3px 0}}
-.report-body p{{margin:4px 0}}
-.report-body pre{{background:#020817;border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto;font-size:.78rem;margin:8px 0}}
-.report-body code{{font-family:monospace;font-size:.82rem;background:#1e293b;padding:1px 4px;border-radius:3px}}
-.report-body a{{color:#60a5fa;text-decoration:none}}
-.report-body a:hover{{text-decoration:underline}}
+.report-body ul{{padding-left:20px;margin:8px 0}}.report-body li{{margin:3px 0}}.report-body p{{margin:4px 0}}
+.report-body pre{{background:#f8fafc;border:1px solid var(--border);border-radius:6px;padding:12px;overflow-x:auto;font-size:.78rem;margin:8px 0}}
+.report-body code{{font-family:monospace;font-size:.82rem;background:#f1f5f9;padding:1px 4px;border-radius:3px}}
+.report-body a{{color:var(--accent);text-decoration:none}}
 
-/* Welcome state */
 .welcome-card{{text-align:center;padding:48px 24px;color:var(--muted)}}
-.welcome-card .icon{{font-size:3rem;margin-bottom:16px}}
-.welcome-card h3{{color:var(--text);margin-bottom:8px;font-size:1.1rem}}
-
-/* Spinner */
+.welcome-card .icon{{font-size:3rem;margin-bottom:16px}}.welcome-card h3{{color:var(--text);margin-bottom:8px;font-size:1.05rem}}
 @keyframes spin{{to{{transform:rotate(360deg)}}}}
 .spin{{display:inline-block;width:14px;height:14px;border:2px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle;margin-right:6px}}
-
-/* Filter bar */
-.filter-bar{{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}}
-.filter-bar input{{flex:1;min-width:160px}}
-.filter-bar select{{width:auto;min-width:140px}}
-
-/* Info banner */
-.info-banner{{background:#1e3a5f;border:1px solid #1d4ed8;border-radius:10px;padding:16px 20px;font-size:.85rem;color:#bfdbfe;line-height:1.7;margin-bottom:16px}}
-.info-banner strong{{color:#93c5fd}}
-
-/* Scrollbar */
-::-webkit-scrollbar{{width:5px;height:5px}}
-::-webkit-scrollbar-track{{background:transparent}}
-::-webkit-scrollbar-thumb{{background:var(--border);border-radius:3px}}
+.filter-bar{{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}}.filter-bar input{{flex:1;min-width:160px}}.filter-bar select{{width:auto;min-width:140px}}
+.info-banner{{background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:14px 18px;font-size:.84rem;color:#1e40af;line-height:1.7;margin-bottom:16px}}
+.info-banner strong{{color:#1e3a8a}}
+::-webkit-scrollbar{{width:8px;height:8px}}::-webkit-scrollbar-track{{background:transparent}}
+::-webkit-scrollbar-thumb{{background:#d4d8de;border-radius:8px;border:2px solid transparent;background-clip:content-box}}
 
 @media(max-width:640px){{
-  .sidebar{{width:48px}}
-  .sidebar .nav-btn span:last-child{{display:none}}
-  .logo .logo-text{{display:none}}
-  .content{{padding:12px}}
-  .cards{{grid-template-columns:repeat(2,1fr)}}
+  .sidebar{{width:56px}}.sidebar .nav-btn span{{display:none}}.logo span:not(.logo-mark){{display:none}}.logo{{padding:0 14px}}
+  .content{{padding:12px}}.topbar{{padding:0 12px}}#page-meta{{display:none}}.cards{{grid-template-columns:repeat(2,1fr)}}
 }}
+
 </style>
 </head>
 <body>
@@ -535,31 +492,27 @@ select{{cursor:pointer}}
 <!-- Sidebar -->
 <aside class="sidebar">
   <div class="logo">
-    <span class="logo-icon">🚀</span>
+    <span class="logo-mark">P</span>
     <span class="logo-text">PunchCAREER</span>
   </div>
   <nav>
-    <button class="nav-btn" id="nav-live"       onclick="showTab('live')"><span class="icon">📡</span><span>Live Tracker</span></button>
-    <button class="nav-btn" id="nav-applications" onclick="showTab('applications')"><span class="icon">📋</span><span>Applications</span></button>
-    <button class="nav-btn" id="nav-scanner"    onclick="showTab('scanner')"><span class="icon">🔍</span><span>Scanner</span></button>
-    <button class="nav-btn" id="nav-settings"   onclick="showTab('settings')"><span class="icon">⚙️</span><span>AI Settings</span></button>
-    <button class="nav-btn" id="nav-resume"     onclick="showTab('resume')"><span class="icon">📄</span><span>Resume Builder</span></button>
-    <button class="nav-btn" id="nav-cvmd"       onclick="showTab('cvmd')"><span class="icon">✏️</span><span>My CV</span></button>
+    <button class="nav-btn" id="nav-live" onclick="showTab('live')"><svg class="icon" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg><span>Live Tracker</span></button>
+    <button class="nav-btn" id="nav-applications" onclick="showTab('applications')"><svg class="icon" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg><span>Applications</span></button>
+    <button class="nav-btn" id="nav-scanner" onclick="showTab('scanner')"><svg class="icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Scanner</span></button>
+    <button class="nav-btn" id="nav-resume" onclick="showTab('resume')"><svg class="icon" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h6"/></svg><span>Resume Builder</span></button>
+    <button class="nav-btn" id="nav-cvmd" onclick="showTab('cvmd')"><svg class="icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg><span>My CV</span></button>
+    <button class="nav-btn" id="nav-settings" onclick="showTab('settings')"><svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg><span>AI Settings</span></button>
   </nav>
-  <div class="sidebar-footer">Punch Kokkalemada<br>MSU MBA 2026</div>
 </aside>
 
 <!-- Main -->
 <div class="main">
   <div class="topbar">
-    <h2 id="page-title">Dashboard</h2>
-    <div class="topbar-badges">
-      <span class="badge badge-green">● Live</span>
-      {hosted_badge}
-    </div>
+    <div class="topbar-left"><h2 id="page-title">Live Tracker</h2><div id="page-meta"></div></div>
+    <div class="topbar-right" id="page-actions"></div>
   </div>
   <div class="content" id="content">
-    {api_warn}
+
     <div style="color:var(--muted);padding:40px;text-align:center"><span class="spin"></span> Loading…</div>
   </div>
 </div>
@@ -573,12 +526,13 @@ function showTab(tab) {{
   activeTab = tab;
   TABS.forEach(t => document.getElementById('nav-'+t)?.classList.toggle('active', t===tab));
   const titles = {{
-    live:'Live Tracker', applications:'Applications (Google Sheet)', dashboard:'Dashboard', evaluate:'Evaluate Job Description',
+    live:'Live Tracker', applications:'Applications', dashboard:'Dashboard', evaluate:'Evaluate Job Description',
     resume:'Resume Builder', tracker:'Application Tracker',
-    reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Portal Scanner',
+    reports:'Evaluation Reports', pipeline:'Pipeline Inbox', scanner:'Scanner',
     settings:'AI Provider Settings', cvmd:'My CV'
   }};
   document.getElementById('page-title').textContent = titles[tab] || tab;
+  document.getElementById('page-meta').innerHTML = ''; document.getElementById('page-actions').innerHTML = '';
   loadTab(tab);
 }}
 
@@ -721,9 +675,9 @@ async function buildResume() {{
       const chip = (k, bg, fg) =>
         `<span style="background:${{bg}};color:${{fg}};border-radius:4px;padding:2px 8px;font-size:.75rem">${{k}}</span>`;
       document.getElementById('resume-matched').innerHTML =
-        (d.matched || []).map(k => chip(k, '#14532d', '#86efac')).join(' ');
+        (d.matched || []).map(k => chip(k, '#dcfce7', '#ffffff')).join(' ');
       document.getElementById('resume-missing').innerHTML =
-        (d.missing || []).map(k => chip(k, '#450a0a', '#fca5a5')).join(' ');
+        (d.missing || []).map(k => chip(k, '#fee2e2', '#b91c1c')).join(' ');
 
       const dlLink = document.getElementById('resume-download');
       if (d.docx_file) {{
@@ -925,10 +879,10 @@ def tab_dashboard():
 
     if unscored_count > 0:
         cta_tile = f"""
-      <div style="background:#1e3a5f;border:1px solid #3b82f6;border-radius:10px;padding:18px 20px;cursor:pointer"
+      <div style="background:#eff6ff;border:1px solid #3b82f6;border-radius:10px;padding:18px 20px;cursor:pointer"
            onclick="showTab('pipeline')">
-        <div style="font-size:2rem;font-weight:700;color:#60a5fa">{unscored_count}</div>
-        <div style="font-size:.8rem;color:#93c5fd;margin-top:4px">Unscored jobs → Score now</div>
+        <div style="font-size:2rem;font-weight:700;color:#1d4ed8">{unscored_count}</div>
+        <div style="font-size:.8rem;color:#1d4ed8;margin-top:4px">Unscored jobs → Score now</div>
       </div>"""
     else:
         cta_tile = ""
@@ -1337,7 +1291,7 @@ def tab_reports():
       </div>
     </div>
     <style>
-    .report-list-btn.active {{ background: #1e3a5f !important; color: #93c5fd !important; }}
+    .report-list-btn.active {{ background: #eff6ff !important; color: #1d4ed8 !important; }}
     </style>"""
 
 # ── Tab: Pipeline ─────────────────────────────────────────────────────────────
@@ -1390,7 +1344,7 @@ def tab_pipeline():
         else:
             ab_badge = '<span style="color:var(--muted);font-size:.75rem">—</span>'
 
-        posted_badge = (f'<span style="background:#1e3a5f;color:#93c5fd;border-radius:4px;'
+        posted_badge = (f'<span style="background:#eff6ff;color:#1d4ed8;border-radius:4px;'
                         f'padding:1px 6px;font-size:.72rem">{posted}</span>') if posted else ""
 
         row_id = abs(hash(u['url'])) % 10**9
@@ -1404,11 +1358,11 @@ def tab_pipeline():
           <td style="text-align:center;white-space:nowrap">{ab_badge}</td>
           <td>
             <a href="{u['url']}" target="_blank"
-               style="font-size:.72rem;color:#60a5fa;word-break:break-all">{display_url}</a>
+               style="font-size:.72rem;color:#1d4ed8;word-break:break-all">{display_url}</a>
           </td>
           <td style="white-space:nowrap;text-align:right">
             <button class="btn btn-sm btn-primary" onclick="tailorResume('{safe_url}','{safe_title}','{safe_co}')" style="margin-right:4px">📄 Resume</button>
-            <button class="btn btn-sm" onclick="markApplied('{safe_url}','{safe_co}','{safe_title}')" style="background:#166534;color:#86efac;border:none;margin-right:4px">✓ Applied</button>
+            <button class="btn btn-sm" onclick="markApplied('{safe_url}','{safe_co}','{safe_title}')" style="background:#16a34a;color:#ffffff;border:none;margin-right:4px">✓ Applied</button>
             <button class="btn btn-sm btn-red" onclick="removePipeline('{safe_url}')">✕</button>
           </td>
         </tr>
@@ -1505,8 +1459,8 @@ def tab_pipeline():
           // Keyword breakdown below the row
           let detail = document.getElementById(detailId);
           if (detail) {{
-            const matched = (d.matched||[]).map(k=>`<span style="background:#14532d;color:#86efac;border-radius:3px;padding:1px 6px;font-size:.7rem">${{k}}</span>`).join(' ');
-            const missing = (d.missing||[]).map(k=>`<span style="background:#450a0a;color:#fca5a5;border-radius:3px;padding:1px 6px;font-size:.7rem">${{k}}</span>`).join(' ');
+            const matched = (d.matched||[]).map(k=>`<span style="background:#dcfce7;color:#ffffff;border-radius:3px;padding:1px 6px;font-size:.7rem">${{k}}</span>`).join(' ');
+            const missing = (d.missing||[]).map(k=>`<span style="background:#fee2e2;color:#b91c1c;border-radius:3px;padding:1px 6px;font-size:.7rem">${{k}}</span>`).join(' ');
             const level   = d.level_fit ? `<span style="font-size:.7rem;color:var(--muted);margin-left:8px">Level: ${{d.level_fit}}</span>` : '';
             detail.innerHTML = matched || missing
               ? `<td colspan="5" style="padding:4px 8px 10px 8px;font-size:.75rem">
@@ -1596,7 +1550,7 @@ def tab_scanner():
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
           <label style="font-size:.82rem;color:var(--muted)">Posted within:</label>
-          <select id="scan-hours" style="padding:6px 10px;background:var(--surface);border:1px solid var(--border);
+          <select id="scan-hours" style="width:auto;padding:6px 10px;background:var(--surface);border:1px solid var(--border);
             border-radius:6px;color:var(--text);font-size:.85rem">
             <option value="24">Today (24h)</option>
             <option value="48">Last 48h</option>
@@ -1605,7 +1559,6 @@ def tab_scanner():
             <option value="0">All open jobs</option>
           </select>
           <button class="btn btn-primary" id="scan-btn" onclick="startScan()">🔍 Scan Now</button>
-          <button class="btn btn-ghost btn-sm" onclick="runScanDebug()" title="Test API connectivity">🛠 Debug</button>
         </div>
       </div>
       <div id="scan-progress-bar" style="display:none;height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:8px">
@@ -1623,7 +1576,7 @@ def tab_scanner():
           <button class="btn btn-ghost btn-sm" onclick="evaluateAllJobs()" id="eval-all-btn" style="display:none">
             ⚡ Evaluate all
           </button>
-          <button class="btn btn-sm" style="background:#166534;color:#86efac;border:none"
+          <button class="btn btn-sm" style="background:#16a34a;color:#ffffff;border:none"
             onclick="addAllToShortlist()" id="scan-add-all" style="display:none">
             + Add all to Shortlist
           </button>
@@ -1719,9 +1672,9 @@ def tab_scanner():
       const list = document.getElementById('scan-results-list');
       const safeUrl = encodeURIComponent(d.url);
       const postedBadge = d.posted
-        ? '<span style="background:#1e3a5f;color:#93c5fd;border-radius:4px;padding:1px 6px;font-size:.72rem">' + d.posted + '</span>'
+        ? '<span style="background:#eff6ff;color:#1d4ed8;border-radius:4px;padding:1px 6px;font-size:.72rem">' + d.posted + '</span>'
         : '';
-      const sourceBadge = '<span style="background:#2d1b4e;color:#c4b5fd;border-radius:4px;padding:1px 6px;font-size:.72rem">' + d.source + '</span>';
+      const sourceBadge = '<span style="background:#f3e8ff;color:#6d28d9;border-radius:4px;padding:1px 6px;font-size:.72rem">' + d.source + '</span>';
       list.insertAdjacentHTML('beforeend',
         '<div style="padding:12px 0;border-bottom:1px solid var(--border);display:flex;align-items:flex-start;justify-content:space-between;gap:12px">'
         + '<div style="flex:1;min-width:0">'
@@ -1733,7 +1686,7 @@ def tab_scanner():
         + '</div></div>'
         + '<div style="display:flex;gap:6px;flex-shrink:0;align-items:center">'
         + '<a href="' + d.url + '" target="_blank" class="btn btn-sm btn-ghost" style="text-decoration:none">View</a>'
-        + '<button class="btn btn-sm" style="background:#166534;color:#dcfce7;border:none" '
+        + '<button class="btn btn-sm" style="background:#16a34a;color:#ffffff;border:none" '
         + 'onclick="addToShortlist(decodeURIComponent(\\'' + safeUrl + '\\'), this)">+ Shortlist</button>'
         + '</div></div>'
       );
@@ -2337,18 +2290,18 @@ def tab_settings():
     Get a key in under a minute, paste it below, and you're live.
   </p>
 
-  <div style="background:#0f2a1a;border:1px solid #166534;border-radius:8px;padding:10px 14px;
-    font-size:.82rem;color:#86efac;margin-bottom:18px;line-height:1.7">
+  <div style="background:#0f2a1a;border:1px solid #16a34a;border-radius:8px;padding:10px 14px;
+    font-size:.82rem;color:#ffffff;margin-bottom:18px;line-height:1.7">
     <strong>Recommended free setup:</strong><br>
-    1. Go to <a href="https://console.groq.com" target="_blank" style="color:#4ade80">console.groq.com</a>
+    1. Go to <a href="https://console.groq.com" target="_blank" style="color:#15803d">console.groq.com</a>
        → sign up → API Keys → Create key<br>
     2. Paste key below → Save → Test Connection
   </div>
 
-  <div id="ai-save-msg" style="display:none;background:#14532d;border:1px solid #166534;border-radius:6px;
-    padding:8px 14px;font-size:.82rem;color:#86efac;margin-bottom:14px">✅ Settings saved.</div>
-  <div id="ai-err-msg" style="display:none;background:#450a0a;border:1px solid #991b1b;border-radius:6px;
-    padding:8px 14px;font-size:.82rem;color:#fca5a5;margin-bottom:14px"></div>
+  <div id="ai-save-msg" style="display:none;background:#dcfce7;border:1px solid #16a34a;border-radius:6px;
+    padding:8px 14px;font-size:.82rem;color:#ffffff;margin-bottom:14px">✅ Settings saved.</div>
+  <div id="ai-err-msg" style="display:none;background:#fee2e2;border:1px solid #fecaca;border-radius:6px;
+    padding:8px 14px;font-size:.82rem;color:#b91c1c;margin-bottom:14px"></div>
 
   <label style="font-size:.82rem;color:var(--muted);display:block;margin-bottom:6px">Provider</label>
   <select id="ai-provider" onchange="toggleProviderPanels()"
@@ -2399,8 +2352,8 @@ def tab_settings():
 
   <!-- Ollama -->
   <div id="panel-ollama" style="display:none">
-    <div style="background:#422006;border:1px solid #92400e;border-radius:6px;padding:8px 12px;
-      font-size:.8rem;color:#fcd34d;margin-bottom:14px">
+    <div style="background:#fef3c7;border:1px solid #fef3c7;border-radius:6px;padding:8px 12px;
+      font-size:.8rem;color:#b45309;margin-bottom:14px">
       ⚠️ Ollama runs on your machine only — not available on Render/cloud deployments.
       Use Groq or Cerebras for hosted use.
     </div>
