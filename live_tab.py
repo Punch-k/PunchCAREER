@@ -39,6 +39,15 @@ def register(app, pin_required):
 e = lambda s: html.escape(str(s or ""))
 
 
+def _today() -> date:
+    """Your local date (Eastern), not the server's UTC date."""
+    try:
+        from zoneinfo import ZoneInfo
+        return datetime.now(ZoneInfo("America/New_York")).date()
+    except Exception:
+        return (datetime.utcnow() - timedelta(hours=5)).date()
+
+
 def kind(status: str) -> str:
     """Group the sheet's free-text statuses (e.g. 'Pending - reCAPTCHA (hands-only)') into a few buckets."""
     s = (status or "").lower()
@@ -88,7 +97,7 @@ def tab_live():
     except Exception as ex:
         return STYLE + f'<div class="lt-box err">Could not read the sheet: {e(ex)}</div>'
 
-    today = date.today()
+    today = _today()
     week0 = today - timedelta(days=today.weekday())
     kinds = Counter(kind(r.get("Status")) for r in apps)
     submitted = [r for r in apps if kind(r.get("Status")) not in ("needs", "other")]
@@ -204,7 +213,7 @@ def api_shortlist_add():
     if _pin_required():
         return jsonify(ok=False, error="not authorised"), 403
     jobs = (request.get_json(force=True) or {}).get("jobs", [])
-    rows = [{"Date Found": date.today().isoformat(), "Company": j.get("company", ""), "Role Title": j.get("title", ""),
+    rows = [{"Date Found": _today().isoformat(), "Company": j.get("company", ""), "Role Title": j.get("title", ""),
              "Location": j.get("location", ""), "Days Posted": j.get("posted", ""), "Job URL": j.get("url", ""),
              "Status": "Shortlisted", "Source": "scanner (manual)"} for j in jobs if j.get("url")]
     res = sheet.append_rows("Shortlist", rows) if rows else {"ok": True, "appended": 0}
