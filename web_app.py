@@ -94,8 +94,6 @@ _FAILS: dict = {}          # ip -> (count, first_fail_time); 5 wrong PINs lock t
 
 
 def pin_required():
-    if HOSTED and not APP_PIN:
-        return True        # fail closed: a hosted app without APP_PIN would expose your CV and API keys
     return bool(APP_PIN) and session.get("authed") != _PIN_TOKEN
 
 import live_tab  # noqa: E402  Live Tracker + Applications tabs (Google Sheet)
